@@ -60,6 +60,7 @@ app/
     questionnaire_engine.py   Rule-based impact computation
     module_registry.py        Static definitions of the 6 MAGICIAN modules
     compute_runner.py         Subprocess runner for per-module compute scripts
+    artifact_listing.py       Generated files per module (type, exists, out of date), retrain notice
     schema.py                 Questionnaire schema (single source of truth)
   models/
     questionnaire.py          QuestionnaireAnswers Pydantic model
@@ -75,7 +76,8 @@ gui/
   components/
     questionnaire_form.py     Data-driven form rendered from schema.py
     module_grid.py            Module Dashboard tile grid
-    module_detail.py          Detail dialog — impacts, flags, validate / compute
+    module_detail.py          Detail dialog — impacts, flags, artifacts, validate / compute
+    artifacts_tab.py          Artifacts tab — view, copy and save the generated files
     confidence_bar.py         Multi-category questionnaire completeness bar
     compute_progress_dialog.py  Live log output during offline compute
   pages/

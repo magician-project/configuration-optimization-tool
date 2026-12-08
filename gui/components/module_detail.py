@@ -27,11 +27,13 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices
 
+from app.engine.artifact_listing import ArtifactListing
 from app.engine.module_dependencies import ExternalInputRequirement
 from app.engine.module_registry import heading_anchor, load_module_readme, resolve_readme_link
 from app.engine.runtime_deploy import is_runtime_module
 from app.engine.shared_parameters import without_shared
 from app.models.use_case import ModuleState
+from gui.components.artifacts_tab import ArtifactsTab
 from gui.components.external_inputs import ExternalInputForm
 
 _ACTION_COLOURS = {
@@ -74,9 +76,11 @@ class ModuleDetail(QDialog):
         self, module: ModuleState, module_config: dict = None,
         external_inputs: Optional[List[ExternalInputRequirement]] = None, parent=None,
         general_answers: Optional[dict] = None, shared_answers: Optional[dict] = None,
+        artifacts: Optional[ArtifactListing] = None,
     ) -> None:
         super().__init__(parent)
         self._module = module
+        self._artifacts = artifacts
         self._module_config: dict = without_shared(module.module_id, module_config or {})
         # Values of parameters another module owns: shown read-only, never stored for this module.
         self._shared_answers: dict = dict(shared_answers or {})
@@ -91,7 +95,7 @@ class ModuleDetail(QDialog):
         self._build_ui()
 
     def _build_tabbed_ui(self, root: QVBoxLayout) -> None:
-        """Tabs: Module Configuration (only with a config schema) | Impacts & Flags | Documentation."""
+        """Tabs: Module Configuration (only with a config schema) | Impacts & Flags | Artifacts (once computed) | Documentation."""
         from app.engine.schema import (
             CARTESIAN_CONTROLLER_CONFIG, DMP_CONFIG, ERGODIC_CONTROL_CONFIG, GRABBER_CONFIG,
             IMPEDANCE_CONTROLLER_CONFIG, LOCALISER_CONFIG, MOTION_PLANNER_CONFIG, VISION_CLASSIFIER_CONFIG,
@@ -159,7 +163,11 @@ class ModuleDetail(QDialog):
             tabs.tabBar().setTabTextColor(flags_index, QColor("#b45309"))
         self._flags_tab = impacts_tab
 
-        # Tab 3: Documentation (module README, also for out-of-scope modules)
+        # Artifacts: the generated files, once the module has a compute result
+        if self._artifacts is not None:
+            tabs.addTab(ArtifactsTab(self._artifacts), "Artifacts")
+
+        # Documentation (module README, also for out-of-scope modules)
         docs = QTextBrowser()
         docs.setOpenLinks(False)
         docs.setMarkdown(load_module_readme(self._module.module_id))
@@ -247,13 +255,16 @@ class ModuleDetail(QDialog):
         QTimer.singleShot(1500, lambda: self.setWindowTitle(orig))
 
     def refresh(
-        self, module: ModuleState, external_inputs: Optional[List[ExternalInputRequirement]] = None
+        self, module: ModuleState, external_inputs: Optional[List[ExternalInputRequirement]] = None,
+        artifacts: Optional[ArtifactListing] = None,
     ) -> None:
         """Update the dialog in-place after an action has been taken."""
         self._module = module
         self._external_inputs = list(external_inputs or [])
+        self._artifacts = artifacts
         root = self.layout()
         previous_tab = self._tabs.currentIndex()
+        was_last = previous_tab == self._tabs.count() - 1
 
         # Items: 0=header(layout), 1=desc, 2=tabs, 3=footer. Remove tabs + footer, rebuild.
         for idx in (3, 2):
@@ -261,7 +272,8 @@ class ModuleDetail(QDialog):
             if item and item.widget():
                 item.widget().deleteLater()
         self._build_tabbed_ui(root)
-        self._tabs.setCurrentIndex(min(previous_tab, self._tabs.count() - 1))
+        # The Artifacts tab appears after a compute run; Documentation stays the last tab.
+        self._tabs.setCurrentIndex(self._tabs.count() - 1 if was_last else min(previous_tab, self._tabs.count() - 1))
 
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)

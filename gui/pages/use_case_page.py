@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, QTimer, Signal, Slot
 
 from app.models.use_case import UseCase, ComputeResult, ExternalSource
+from app.engine.artifact_listing import ArtifactListing, list_artifacts
 from app.engine.module_dependencies import capability_deploy_blockers, validate_use_case
 from app.engine.module_registry import is_assessed
 from app.engine.result_freshness import answers_fingerprint, out_of_date_modules
@@ -354,7 +355,13 @@ class UseCasePage(QWidget):
             return
         ms = self._use_case.modules.get(module_id)
         if ms:
-            self._active_detail_dlg.refresh(ms, external_inputs=self._external_inputs_for(module_id))
+            self._active_detail_dlg.refresh(
+                ms, external_inputs=self._external_inputs_for(module_id), artifacts=self._artifacts_for(module_id)
+            )
+
+    def _artifacts_for(self, module_id: str) -> Optional[ArtifactListing]:
+        uc = self._use_case
+        return list_artifacts(uc, module_id, json_store.runtime_deploy_dir(uc.id))
 
     def _external_inputs_for(self, module_id: str) -> list:
         return [r for r in self._validation(self._use_case).external_inputs if r.consumer == module_id]
@@ -453,6 +460,7 @@ class UseCasePage(QWidget):
             external_inputs=self._external_inputs_for(module_id), parent=self,
             general_answers=self._use_case.answers.model_dump(),
             shared_answers=shared_values(module_id, self._use_case.module_answers),
+            artifacts=self._artifacts_for(module_id),
         )
         if doc_anchor is not None:
             dlg.show_documentation(doc_anchor)
