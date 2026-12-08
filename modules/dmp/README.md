@@ -11,7 +11,7 @@ primitive: a pose profile and a wrench (force) profile, represented by radial ba
 normalised phase and generated offline from demonstrations. New demonstrations mean the primitive is
 regenerated and validated outside COT; COT never regenerates or retrains it. See
 [`CONTEXT.md`](../../CONTEXT.md) for these terms and
-[`COT_DMP.md`](../../docs/specs/COT_DMP.md) for the IIT spec.
+[`COT_DMP.md`](../../docs/specs/COT_DMP.md) for the COT team's split of IIT's inventory (not confirmed by IIT).
 
 The DMP is in scope when the pipeline selection includes grinding. It receives its ordered grinding
 targets (defect class, pose, `frame_id`) per cycle from the Orienteering Solver; COT does not
