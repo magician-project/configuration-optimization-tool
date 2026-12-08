@@ -111,28 +111,56 @@ def _vision_commands(kind: str):
     return [c for c in vision_commands(outputs) if c.type == kind]
 
 
+_VISION_SERVICE_TYPES = {c.service: c.service_type for c in _vision_commands("service")}
+
+# Known differences, one service each, so a new one in any other service fails instead of hiding behind them.
+_SERVICES_MISSING_IN_NODE = {"magician_vision_classifier/reload_model"}
+_SERVICES_OF_OTHER_TYPE_IN_NODE = {
+    "magician_vision_classifier/set_fps",        # the node's own SetFloat64, not example_interfaces
+    "magician_vision_classifier/set_step",       # SetInt64
+    "magician_vision_classifier/set_threshold",  # SetFloat64
+}
+
+
+def _per_service(known: set, reason: str):
+    return [
+        pytest.param(
+            service, id=service.rsplit("/", 1)[-1],
+            marks=[pytest.mark.xfail(strict=True, reason=reason)] if service in known else [],
+        )
+        for service in sorted(_VISION_SERVICE_TYPES)
+    ]
+
+
 @needs_vision_node
-@pytest.mark.xfail(strict=True, reason="6148: the node has no reload_model service")
-def test_every_service_the_vision_classifier_result_calls_exists_in_the_node():
-    called = {c.service for c in _vision_commands("service")}
-
-    assert called <= set(up.vision_services())
-
-
-@needs_vision_node
-@pytest.mark.xfail(
-    strict=True,
-    reason="6148: COT uses example_interfaces service types; the node has its own SetFloat64 and SetInt64",
+@pytest.mark.parametrize(
+    "service", _per_service(_SERVICES_MISSING_IN_NODE, "6148: the node has no reload_model service")
 )
-def test_the_service_types_the_vision_classifier_result_uses_match_the_node():
-    upstream = up.vision_services()
-    wrong = {
-        c.service: (c.service_type, upstream[c.service])
-        for c in _vision_commands("service")
-        if c.service in upstream and c.service_type != upstream[c.service]
-    }
+def test_a_service_the_vision_classifier_result_calls_exists_in_the_node(service):
+    assert service in up.vision_services()
 
-    assert wrong == {}
+
+@needs_vision_node
+@pytest.mark.parametrize(
+    "service",
+    _per_service(
+        _SERVICES_OF_OTHER_TYPE_IN_NODE,
+        "6148: COT uses example_interfaces service types; the node has its own SetFloat64 and SetInt64",
+    ),
+)
+def test_the_service_type_the_vision_classifier_result_uses_matches_the_node(service):
+    upstream = up.vision_services()
+    if service not in upstream:
+        pytest.skip("the node does not have this service; the existence test reports that")
+
+    assert _VISION_SERVICE_TYPES[service] == upstream[service]
+
+
+def test_the_known_service_differences_still_name_services_cot_calls():
+    # A difference that no longer applies must leave the lists, not stay as a silent exception.
+    known = _SERVICES_MISSING_IN_NODE | _SERVICES_OF_OTHER_TYPE_IN_NODE
+
+    assert known <= set(_VISION_SERVICE_TYPES)
 
 
 def _unsupported_parameters(commands, node: str, declared: set) -> set:
