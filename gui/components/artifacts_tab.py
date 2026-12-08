@@ -29,6 +29,7 @@ _UNFOLDED_ARTIFACTS = {"launch_args"}
 
 _NOT_FOUND = "Not found"
 _NOT_FOUND_TEXT = "This file was not found: it was moved or deleted. Run Compute again to generate it."
+_NOT_FOUND_RUNTIME_TEXT = "This file was not found: it was moved or deleted. Deploy the runtime again to write it."
 
 _TEXT_HEIGHT = 90      # plain text (launch arguments) wraps and is short
 _CODE_HEIGHT = 260     # YAML and JSON scroll inside the block
@@ -117,7 +118,8 @@ class _ArtifactBlock(QFrame):
         if not entry.exists:
             top.addWidget(_tag(_NOT_FOUND, "#fee2e2", "#991b1b"))
         if entry.out_of_date:
-            top.addWidget(_tag("Out of date: compute again", "#fef3c7", "#92400e"))
+            action = "compute and deploy again" if entry.shared_runtime else "compute again"
+            top.addWidget(_tag(f"Out of date: {action}", "#fef3c7", "#92400e"))
         top.addStretch()
         for text, name, handler in (("Copy", "copy", self._copy), ("Save as…", "save", self._save_as)):
             button = QPushButton(text)
@@ -158,7 +160,9 @@ class _ArtifactBlock(QFrame):
 
     def _load(self) -> None:
         text = read_artifact(self._entry)
-        self._viewer.setPlainText(_NOT_FOUND_TEXT if text is None else text.strip("\n"))
+        if text is None:
+            text = _NOT_FOUND_RUNTIME_TEXT if self._entry.shared_runtime else _NOT_FOUND_TEXT
+        self._viewer.setPlainText(text.strip("\n"))
 
     def _copy(self) -> None:
         text = read_artifact(self._entry)

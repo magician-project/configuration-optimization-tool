@@ -338,6 +338,30 @@ def test_the_grinding_tiles_show_the_shared_params_with_a_note_after_deploy(qapp
     assert "whole IIT grinding runtime" in " ".join(lbl.text() for lbl in dlg.findChildren(QLabel))
 
 
+def test_the_shared_runtime_params_says_to_compute_and_deploy_again_when_out_of_date(qapp, tmp_path):
+    uc = runtime_use_case()
+    (tmp_path / ARTIFACT_FILENAME).write_text("runtime: {}\n", encoding="utf-8")
+    uc.modules["dmp"].deployed_at = "2026-01-01T00:00:00+00:00"
+    uc.module_answers["cartesian_controller"]["reach_duration_s"] = 99.0
+
+    labels = [lbl.text() for lbl in _dialog(uc, "dmp", str(tmp_path)).findChildren(QLabel)]
+
+    assert "Out of date: compute and deploy again" in labels
+    assert "Out of date: compute again" not in labels
+
+
+def test_the_shared_runtime_params_says_to_deploy_again_when_it_vanished(qapp, tmp_path):
+    uc = runtime_use_case()
+    runtime_file = tmp_path / ARTIFACT_FILENAME
+    runtime_file.write_text("runtime: {}\n", encoding="utf-8")
+    dlg = _dialog(uc, "dmp", str(tmp_path))
+    runtime_file.unlink()
+
+    _press(dlg, "copy", RUNTIME_ARTIFACT_NAME)
+
+    assert "Deploy the runtime again" in _viewer(dlg, RUNTIME_ARTIFACT_NAME).toPlainText()
+
+
 def test_refresh_adds_the_tab_after_a_compute_run(qapp, tmp_path):
     uc = _use_case()
     dlg = ModuleDetail(uc.modules["grabber"])
