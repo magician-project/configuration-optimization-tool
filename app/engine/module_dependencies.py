@@ -309,9 +309,10 @@ def scope_for(pipeline: Optional[str], additional_sensors: Optional[List[str]] =
 
 
 def _drawable_dependencies(in_scope_modules: Iterable[str]) -> List[Dependency]:
-    """Dependencies between two in-scope COT modules, display-only ones included, unless not drawn.
+    """Dependencies between two of the given COT modules, display-only ones included, unless not drawn.
 
-    Non-COT nodes and out-of-scope modules never qualify (ADR-0004).
+    Non-COT nodes never qualify. The dashboard passes every module, so the arrows do not depend on
+    the pipeline selection.
     """
     drawn = {m for m in in_scope_modules if m in MODULES}
     return [dep for dep in DEPENDENCIES if dep.drawn and dep.provider in drawn and dep.consumer in drawn]

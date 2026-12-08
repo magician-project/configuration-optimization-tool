@@ -1,6 +1,6 @@
 """
 ModuleGrid — shows the modules as clickable tiles, grouped by architecture phase, with arrows
-for the dependencies between in-scope modules.
+for the dependencies between the modules, always shown whether or not a module is in scope.
 Emits module_selected(module_id) when a tile is clicked.
 """
 
@@ -254,14 +254,10 @@ class ModuleGrid(QWidget):
 
         ``capabilities`` are shown as status lines on the tile of their consuming module.
         """
-        def is_out_of_scope(module_id: str) -> bool:
-            return getattr(modules.get(module_id), "status", None) == "out_of_scope"
-
-        # Only out-of-scope modules lose their arrows (ADR-0004). While the pipeline selection is
-        # unanswered nothing is out of scope yet, so the full architecture is shown.
-        drawn = [m for m in self._tiles if not is_out_of_scope(m)]
-        self._edges = visible_dependency_edges(drawn)
-        self._group_edges = visible_group_edges(drawn)
+        # The arrows always show the full architecture, also for out-of-scope modules.
+        all_modules = list(self._tiles)
+        self._edges = visible_dependency_edges(all_modules)
+        self._group_edges = visible_group_edges(all_modules)
         self._arrows.set_edges(self._edges, self._group_edges)
 
         needs = validated = deployed = not_assessed = 0
