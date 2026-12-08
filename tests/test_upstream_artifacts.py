@@ -11,10 +11,13 @@ the difference is fixed the test fails, so the marker is removed instead of left
 import pytest
 
 import upstream as up
+from app.models.use_case import ROS2Command
 from modules.grabber.compute import run as grabber_run
 from modules.grabber.generate_config import MAX_EXPOSURE_US, generate_launch_args
+from modules.grabber.ros_interface import _NODE as grabber_node_name
 from modules.grabber.ros_interface import get_commands as grabber_commands
 from modules.vision_classifier.generate_config import generate_live_config
+from modules.vision_classifier.ros_interface import _NODE as vision_node_name
 from modules.vision_classifier.ros_interface import get_commands as vision_commands
 from test_artifact_smoke import GRABBER_FULL_ANSWERS
 
@@ -90,10 +93,9 @@ def test_cot_does_not_write_an_exposure_the_node_would_cap():
 )
 def test_every_ros_parameter_the_grabber_result_sets_is_declared_by_the_node():
     commands = grabber_commands({"artifacts": {}, **grabber_run(GRABBER_FULL_ANSWERS)})
-    set_by_cot = {c.param_name for c in commands if c.type == "param"}
     declared = up.declared_ros_parameters(up.GRABBER_COMMON_H.parent)
 
-    assert set_by_cot and set_by_cot <= declared
+    assert _unsupported_parameters([c for c in commands if c.type == "param"], grabber_node_name, declared) == set()
 
 
 # ── Vision Classifier ────────────────────────────────────────────────────────
@@ -127,13 +129,40 @@ def test_the_service_types_the_vision_classifier_result_uses_match_the_node():
     assert wrong == {}
 
 
+def _unsupported_parameters(commands, node: str, declared: set) -> set:
+    """(node, name) of every parameter command for a node other than ``node``, or for a name it does not declare."""
+    return {(c.node, c.param_name) for c in commands if c.node != node or c.param_name not in declared}
+
+
 @needs_vision_node
 @pytest.mark.xfail(
     strict=True,
     reason="6148: model_path, material_list and vision_model_name are not parameters of the node",
 )
-def test_the_vision_classifier_result_sets_no_parameter_the_node_lacks():
-    assert [c.param_name for c in _vision_commands("param")] == []
+def test_every_parameter_the_vision_classifier_result_sets_is_declared_by_its_node():
+    # Only the classifier node's own source is read, so a parameter set on another node cannot be confirmed.
+    declared = up.declared_ros_parameters(up.VISION_NODE.parent, "*.py")
+
+    assert _unsupported_parameters(_vision_commands("param"), vision_node_name, declared) == set()
+
+
+def test_a_parameter_is_unsupported_only_when_its_node_does_not_declare_it():
+    commands = [
+        ROS2Command(type="param", node="/a", param_name="x", value=1),
+        ROS2Command(type="param", node="/a", param_name="y", value=1),
+        ROS2Command(type="param", node="/b", param_name="x", value=1),
+    ]
+
+    assert _unsupported_parameters(commands, "/a", {"x"}) == {("/a", "y"), ("/b", "x")}
+    assert _unsupported_parameters(commands[:1], "/a", {"x"}) == set()
+
+
+def test_declared_parameters_are_read_from_cpp_and_python_sources(tmp_path):
+    (tmp_path / "node.cpp").write_text('this->declare_parameter<int>("width", 1);', encoding="utf-8")
+    (tmp_path / "node.py").write_text("self.declare_parameter('model', 'm')", encoding="utf-8")
+
+    assert up.declared_ros_parameters(tmp_path) == {"width"}
+    assert up.declared_ros_parameters(tmp_path, "*.py") == {"model"}
 
 
 @needs_vision_preset

@@ -23,16 +23,17 @@ VISION_NODE = UPSTREAM_ROOT / "magician_vision_classifier" / "mvc" / "inference"
 _FLAG_IN_PARSER = re.compile(r'strcmp\(\s*argv\[i\]\s*,\s*"(-[^"]+)"\s*\)')
 _FLAG_IN_COT = re.compile(r'"(--[A-Za-z_]+)"')
 _EXPOSURE_CAP = re.compile(r"#define\s+MAXIMUM_ALLOWED_EXPOSURE_IN_MICROSECONDS\s+(\d+)")
-_DECLARED_PARAMETER = re.compile(r'declare_parameter(?:<[^>]*>)?\(\s*"([^"]+)"')
+_DECLARED_PARAMETER = re.compile(r'declare_parameter(?:<[^>]*>)?\(\s*["\']([^"\']+)["\']')
 _SRV_IMPORT = re.compile(r"^\s*from\s+(\w+)\.srv\s+import\s+(\w+)", re.MULTILINE)
 _CREATE_SERVICE = re.compile(r'^\s*self\.create_service\(\s*(\w+)\s*,\s*"([^"]+)"', re.MULTILINE)
 
 
-def declared_ros_parameters(source_dir: Path) -> Set[str]:
-    """Names the C++ sources in ``source_dir`` declare as ROS 2 parameters."""
+def declared_ros_parameters(source_dir: Path, *patterns: str) -> Set[str]:
+    """Names the sources in ``source_dir`` declare as ROS 2 parameters (C++ sources unless ``patterns`` say otherwise)."""
     names: Set[str] = set()
-    for path in list(source_dir.glob("*.cpp")) + list(source_dir.glob("*.h")):
-        names |= set(_DECLARED_PARAMETER.findall(path.read_text(encoding="utf-8", errors="replace")))
+    for pattern in patterns or ("*.cpp", "*.h"):
+        for path in source_dir.glob(pattern):
+            names |= set(_DECLARED_PARAMETER.findall(path.read_text(encoding="utf-8", errors="replace")))
     return names
 
 
