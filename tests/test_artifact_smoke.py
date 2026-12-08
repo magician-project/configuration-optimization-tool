@@ -20,8 +20,7 @@ import yaml
 
 import artifact_spec as spec
 from app.engine.result_freshness import answers_fingerprint
-from app.engine.runtime_deploy import ARTIFACT_FILENAME, RUNTIME_MODULES, deploy_runtime
-from app.engine.shared_parameters import answers_with_shared
+from app.engine.runtime_deploy import ARTIFACT_FILENAME, RUNTIME_MODULES, RUNTIME_NODE, deploy_runtime
 from app.models.use_case import ComputeResult
 from test_runtime_deploy import _use_case as runtime_use_case
 
@@ -101,14 +100,18 @@ class Run:
     result: dict
 
 
-def _run_compute(module: str, answers: dict, work: Path):
-    """Run ``python -m modules.<module>.compute`` the way the GUI does; returns (output dir, result.json)."""
-    use_case = work / "use_case.json"
+def _run_compute(module: str, use_case: dict, work: Path):
+    """Run ``python -m modules.<module>.compute`` on a use case file the way the GUI does.
+
+    Returns (output dir, result.json). ``use_case`` is written as it is, so each entry point does its
+    own loading of ``answers``, ``module_answers`` and shared answers.
+    """
+    use_case_path = work / "use_case.json"
     work.mkdir(parents=True, exist_ok=True)
-    use_case.write_text(json.dumps({"name": "smoke", "answers": answers, "module_answers": {}}), encoding="utf-8")
+    use_case_path.write_text(json.dumps(use_case), encoding="utf-8")
     out_dir = work / "out"
     proc = subprocess.run(
-        [sys.executable, "-m", f"modules.{module}.compute", str(use_case), str(out_dir)],
+        [sys.executable, "-m", f"modules.{module}.compute", str(use_case_path), str(out_dir)],
         cwd=ROOT, capture_output=True, text=True, timeout=60,
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
@@ -119,7 +122,8 @@ def _run_compute(module: str, answers: dict, work: Path):
 def run(request, tmp_path_factory) -> Run:
     scenario = request.param
     work = tmp_path_factory.mktemp(f"{scenario.module}_{scenario.name}")
-    out_dir, result = _run_compute(scenario.module, scenario.answers, work)
+    use_case = {"name": "smoke", "answers": scenario.answers, "module_answers": {}}
+    out_dir, result = _run_compute(scenario.module, use_case, work)
     return Run(scenario, out_dir, result)
 
 
@@ -226,13 +230,16 @@ def test_grabber_exposure_is_limited_in_both_artifacts(run):
 # ── Shared runtime params.yaml (written by Deploy, not by a compute step) ─────
 
 def test_the_shared_runtime_params_is_built_from_the_results_of_real_compute_runs(tmp_path):
-    # The use case is prepared as the deploy tests do, but the three results come from the
-    # subprocess entry points, so the compute-to-deploy handoff is the one the GUI uses.
+    # The use case is prepared as the deploy tests do, but each result comes from the subprocess entry
+    # point on the use case as the GUI snapshots it (answers and module_answers separate), so the
+    # entry points' own answer loading, including the shared control rate, is part of the test.
     uc = runtime_use_case(compute=[])
+    snapshot = uc.model_dump(mode="json")
+    results = {}
     for module_id in RUNTIME_MODULES:
-        answers = {**uc.answers.model_dump(mode="json"), **answers_with_shared(module_id, uc.module_answers)}
-        _, result = _run_compute(module_id, answers, tmp_path / module_id)
+        _, result = _run_compute(module_id, snapshot, tmp_path / module_id)
         assert spec.problems(result, spec.ENVELOPE) == []
+        results[module_id] = result
         module = uc.modules[module_id]
         module.compute_result = ComputeResult(**result)
         module.computed_answers_fingerprint = answers_fingerprint(uc, module_id)
@@ -240,9 +247,17 @@ def test_the_shared_runtime_params_is_built_from_the_results_of_real_compute_run
 
     deployment = deploy_runtime(uc, str(tmp_path / "runtime"))
     document = yaml.safe_load(Path(deployment.artifact_path).read_text(encoding="utf-8"))
+    params = document[RUNTIME_NODE]["ros__parameters"]
 
     assert Path(deployment.artifact_path).name == ARTIFACT_FILENAME
     assert spec.problems(document, spec.RUNTIME_PARAMS) == []
+    # Answers given on the modules must survive into the artifact; the 500 Hz is the Cartesian
+    # Controller's, which the Impedance Controller reads from there.
+    assert params["control_rate_hz"] == 500.0
+    assert results["impedance_controller"]["outputs"]["control_rate_hz"] == 500.0
+    assert params["reach_duration_s"] == 12.0
+    assert params["tool_defect_offset_x_m"] == 0.01
+    assert params["primitive_positive_dent_pose_path"] == "/p/pos_pose.npy"
 
 
 # ── The checks themselves must be able to fail ───────────────────────────────
