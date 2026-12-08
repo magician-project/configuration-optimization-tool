@@ -19,7 +19,10 @@ import pytest
 import yaml
 
 import artifact_spec as spec
-from app.engine.runtime_deploy import ARTIFACT_FILENAME, deploy_runtime
+from app.engine.result_freshness import answers_fingerprint
+from app.engine.runtime_deploy import ARTIFACT_FILENAME, RUNTIME_MODULES, deploy_runtime
+from app.engine.shared_parameters import answers_with_shared
+from app.models.use_case import ComputeResult
 from test_runtime_deploy import _use_case as runtime_use_case
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -98,21 +101,25 @@ class Run:
     result: dict
 
 
+def _run_compute(module: str, answers: dict, work: Path):
+    """Run ``python -m modules.<module>.compute`` the way the GUI does; returns (output dir, result.json)."""
+    use_case = work / "use_case.json"
+    work.mkdir(parents=True, exist_ok=True)
+    use_case.write_text(json.dumps({"name": "smoke", "answers": answers, "module_answers": {}}), encoding="utf-8")
+    out_dir = work / "out"
+    proc = subprocess.run(
+        [sys.executable, "-m", f"modules.{module}.compute", str(use_case), str(out_dir)],
+        cwd=ROOT, capture_output=True, text=True, timeout=60,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    return out_dir, json.loads((out_dir / "result.json").read_text(encoding="utf-8"))
+
+
 @pytest.fixture(scope="module", params=SCENARIOS, ids=lambda s: f"{s.module}-{s.name}")
 def run(request, tmp_path_factory) -> Run:
     scenario = request.param
     work = tmp_path_factory.mktemp(f"{scenario.module}_{scenario.name}")
-    use_case = work / "use_case.json"
-    use_case.write_text(
-        json.dumps({"name": "smoke", "answers": scenario.answers, "module_answers": {}}), encoding="utf-8"
-    )
-    out_dir = work / "out"
-    proc = subprocess.run(
-        [sys.executable, "-m", f"modules.{scenario.module}.compute", str(use_case), str(out_dir)],
-        cwd=ROOT, capture_output=True, text=True, timeout=60,
-    )
-    assert proc.returncode == 0, proc.stdout + proc.stderr
-    result = json.loads((out_dir / "result.json").read_text(encoding="utf-8"))
+    out_dir, result = _run_compute(scenario.module, scenario.answers, work)
     return Run(scenario, out_dir, result)
 
 
@@ -218,9 +225,20 @@ def test_grabber_exposure_is_limited_in_both_artifacts(run):
 
 # ── Shared runtime params.yaml (written by Deploy, not by a compute step) ─────
 
-def test_the_shared_runtime_params_has_the_expected_structure(tmp_path):
-    deployment = deploy_runtime(runtime_use_case(), str(tmp_path))
+def test_the_shared_runtime_params_is_built_from_the_results_of_real_compute_runs(tmp_path):
+    # The use case is prepared as the deploy tests do, but the three results come from the
+    # subprocess entry points, so the compute-to-deploy handoff is the one the GUI uses.
+    uc = runtime_use_case(compute=[])
+    for module_id in RUNTIME_MODULES:
+        answers = {**uc.answers.model_dump(mode="json"), **answers_with_shared(module_id, uc.module_answers)}
+        _, result = _run_compute(module_id, answers, tmp_path / module_id)
+        assert spec.problems(result, spec.ENVELOPE) == []
+        module = uc.modules[module_id]
+        module.compute_result = ComputeResult(**result)
+        module.computed_answers_fingerprint = answers_fingerprint(uc, module_id)
+        module.status = "computed"
 
+    deployment = deploy_runtime(uc, str(tmp_path / "runtime"))
     document = yaml.safe_load(Path(deployment.artifact_path).read_text(encoding="utf-8"))
 
     assert Path(deployment.artifact_path).name == ARTIFACT_FILENAME
