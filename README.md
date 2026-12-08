@@ -37,6 +37,20 @@ python app/main.py
 
 The desktop GUI opens directly. No server process is needed.
 
+### 3 — Run the tests
+
+```bash
+# from repo root, with the .venv active
+python -m pytest                              # everything (about 20 s)
+python -m pytest tests/test_artifact_smoke.py # only the generated-artifact checks
+```
+
+`pytest` is part of `requirements.txt`. The tests in `tests/` cover the engine, the GUI and the modules; the per-module compute tests sit next to the module (`modules/<id>/test_compute.py`).
+
+**Artifact checks** (`tests/test_artifact_smoke.py`): every module's real `compute` entry point runs on a minimal use case. The test checks the `result.json` envelope, that each generated file exists and parses (YAML, JSON, or plain text for `launch_args.txt`), and that it has the expected top-level keys and value types. The expected structure is in `tests/artifact_spec.py`; add a key there when a generator gets a new one, otherwise the test reports it as unexpected. These tests show that COT writes well-formed files, not that the target module reads them.
+
+**Upstream checks** (`tests/test_upstream_artifacts.py`): compare what COT writes with the module repositories that sit next to COT in the `magician` folder (`magician_grabber`, `magician_vision_classifier`). Every Grabber flag COT writes must exist in `parse_arguments`, and the upstream flags COT does not write are listed in the test, so a new upstream flag shows up as a failure. A test skips when its repository is not checked out there. Known differences are expected failures (`xfail`) that name the ticket dealing with them; they are strict, so the marker has to go when the difference is fixed. Pull the repositories before running these checks, and record the commit in `docs/COT_integration_map.md`.
+
 ---
 
 ## What it does
@@ -92,6 +106,8 @@ modules/
   motion_planning/            Motion planning compute & ROS interface
   tactile_sensor/             Tactile classifier compute & training
   vision_classifier/          Vision classifier compute & training
+
+tests/                        pytest suite (engine, GUI, generated artifacts)
 
 data/
   use_cases/{id}/
