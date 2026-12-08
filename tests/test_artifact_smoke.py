@@ -237,6 +237,16 @@ def test_the_structure_check_reports_a_missing_key_an_unknown_key_and_a_wrong_ty
     assert found == ["b: missing", "a: expected int, got bool (True)", "x: not in the expected structure"]
 
 
+@pytest.mark.parametrize("value", [True, False, 1.0, 0.0, "1"])
+def test_a_choice_of_integers_does_not_accept_a_bool_float_or_string(value):
+    assert spec.problems(value, spec.Choice((0, 1))) != []
+
+
+@pytest.mark.parametrize("value", [0, 1])
+def test_a_choice_of_integers_accepts_those_integers(value):
+    assert spec.problems(value, spec.Choice((0, 1))) == []
+
+
 @pytest.mark.parametrize(
     ("line", "fragment"),
     [

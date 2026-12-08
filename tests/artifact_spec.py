@@ -54,7 +54,9 @@ def problems(value: Any, spec: Any, path: str = "") -> List[str]:
             return [f"{where}: expected {spec.length} items, got {len(value)}"]
         return [p for i, item in enumerate(value) for p in problems(item, spec.item, f"{where}[{i}]")]
     if isinstance(spec, Choice):
-        return [] if value in spec.values else [f"{where}: {value!r} is not one of {list(spec.values)}"]
+        # 1 == True == 1.0 in Python, so the type has to match as well as the value
+        matches = any(type(value) is type(choice) and value == choice for choice in spec.values)
+        return [] if matches else [f"{where}: {value!r} is not one of {list(spec.values)}"]
     if spec is bool:
         ok = isinstance(value, bool)
     elif spec is int:
