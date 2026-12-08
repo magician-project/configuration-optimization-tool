@@ -115,13 +115,13 @@ def test_a_result_that_never_evaluated_blockers_blocks_the_deploy(module_id):
 
 
 def test_an_open_capability_blocks_the_deploy():
-    uc = _use_case(module_answers={**_MODULE_ANSWERS, "impedance_controller": {}})
+    uc = _use_case(module_answers={**_MODULE_ANSWERS, "impedance_controller": {"measured_wrench_source": "external"}})
 
     reasons = runtime_deploy_blockers(uc)
 
     assert reasons
     assert all(reason.startswith(uc.modules["impedance_controller"].module_name) for reason in reasons)
-    assert any("choose a source" in reason for reason in reasons)
+    assert any("measured_wrench_topic" in reason for reason in reasons)
     assert validate_use_case(uc).capability_blockers
 
 

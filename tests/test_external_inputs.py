@@ -97,6 +97,21 @@ def test_capability_status_is_shown_on_the_consumer_tile_and_never_as_an_arrow(q
     assert (grid.dependency_edges(), grid.group_edges()) == edges_without
 
 
+def test_a_wrench_from_the_grabber_adds_no_line_to_the_tile_but_stays_in_the_validation(qapp):
+    from app.engine.module_registry import MODULES
+    from app.models.use_case import ModuleState
+    from gui.components.module_grid import ModuleGrid
+
+    grid = ModuleGrid()
+    states = {m: ModuleState(module_id=m, module_name=m, description="d", status="ok") for m in MODULES}
+    validation = validate_configuration("both", ["tactile"])
+
+    grid.update_modules(states, capabilities=validation.capabilities)
+
+    assert _tile_texts(grid, "impedance_controller") == []
+    assert any("MAGICIAN Grabber" in c.summary for c in validation.capabilities)
+
+
 def test_form_says_nothing_is_saved_yet_for_a_new_requirement(qapp):
     assert "Not saved yet" in _label_texts(_form(ExternalSource()))
 

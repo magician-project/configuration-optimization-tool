@@ -3,7 +3,9 @@ Tests for validate_configuration(): which inputs an in-scope module needs from o
 the pipeline selection, and the resulting configuration validation status.
 """
 
-from app.engine.module_dependencies import validate_configuration
+import pytest
+
+from app.engine.module_dependencies import default_wrench_source, validate_configuration
 from app.models.use_case import ExternalSource
 
 
@@ -250,11 +252,28 @@ def test_the_grabber_source_can_use_a_custom_topic():
     assert "/ft/custom" in _wrench(validate_configuration("both", ["tactile"], module_answers=answers)).summary
 
 
-def test_both_without_a_chosen_source_is_a_blocker_even_with_tactile_sensing():
+def test_both_with_tactile_sensing_uses_the_grabber_while_no_source_is_chosen():
     result = validate_configuration("both", ["tactile"])
 
-    assert result.status == "invalid"
-    assert "choose a source" in _wrench(result).blockers[0]
+    assert _wrench(result).satisfied and _wrench(result).provider == "grabber"
+    assert "/magician_grabber/wrench_sensed" in _wrench(result).summary
+    assert result.external_inputs == []
+
+
+@pytest.mark.parametrize("pipeline, sensors", [("both", []), ("grinding", ["tactile"])])
+def test_without_a_grabber_that_delivers_an_unchosen_source_is_external(pipeline, sensors):
+    result = validate_configuration(pipeline, sensors)
+
+    assert _wrench(result).provider == "external" and not _wrench(result).satisfied
+    assert "measured_wrench_topic" in _wrench(result).blockers[0]
+
+
+@pytest.mark.parametrize("pipeline, sensors, expected", [
+    ("both", ["tactile"], "grabber"), ("both", ["distance"], "external"),
+    ("both", [], "external"), ("grinding", ["tactile"], "external"), (None, ["tactile"], "grabber"),
+])
+def test_default_wrench_source(pipeline, sensors, expected):
+    assert default_wrench_source(pipeline, sensors) == expected
 
 
 def test_an_external_source_needs_a_topic():
@@ -376,7 +395,7 @@ def _both_use_case_with_tactile():
     return uc
 
 
-def test_an_unanswered_wrench_source_needs_action_even_though_no_external_input_is_raised():
+def test_an_unanswered_wrench_source_is_the_grabber_when_it_delivers():
     from app.engine.questionnaire_engine import apply_impacts_to_modules, compute_impacts
 
     uc = _both_use_case_with_tactile()
@@ -384,6 +403,17 @@ def test_an_unanswered_wrench_source_needs_action_even_though_no_external_input_
     apply_impacts_to_modules(uc, compute_impacts(uc.answers, module_answers=uc.module_answers))
 
     assert validate_configuration("both", ["tactile"]).external_inputs == []
+    assert uc.modules["impedance_controller"].status == "ok"
+
+
+def test_an_unanswered_wrench_source_without_a_delivering_grabber_needs_action():
+    from app.engine.questionnaire_engine import apply_impacts_to_modules, compute_impacts
+
+    uc = _both_use_case_with_tactile()
+    uc.answers.q3_additional_sensors = []
+
+    apply_impacts_to_modules(uc, compute_impacts(uc.answers, module_answers=uc.module_answers))
+
     assert uc.modules["impedance_controller"].status == "needs_action"
 
 
