@@ -54,6 +54,12 @@ def test_the_grabber_flag_reader_finds_the_flags_cot_relies_on():
     assert {"--camera", "--size", "--exposure", "--stream", "--forever", "--duration"} <= flags
 
 
+def test_the_flag_reader_finds_short_hyphenated_and_numbered_flags_in_both_quote_styles():
+    source = """parts.append("--arduino-ip"); parts += ['--pico2', "-o"]; x = "plain text"; y = "--"; z = 'a-b'"""
+
+    assert up.flags_in_source(source) == {"--arduino-ip", "--pico2", "-o"}
+
+
 @needs_grabber
 def test_every_flag_the_launch_args_generator_can_write_exists_in_parse_arguments():
     unknown = up.cot_grabber_flags() - up.grabber_parser_flags()

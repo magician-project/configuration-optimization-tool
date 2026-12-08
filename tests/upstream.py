@@ -21,7 +21,7 @@ VISION_PRESET = UPSTREAM_ROOT / "magician_vision_classifier" / "recommended_conf
 VISION_NODE = UPSTREAM_ROOT / "magician_vision_classifier" / "mvc" / "inference" / "live_torch_ros.py"
 
 _FLAG_IN_PARSER = re.compile(r'strcmp\(\s*argv\[i\]\s*,\s*"(-[^"]+)"\s*\)')
-_FLAG_IN_COT = re.compile(r'"(--[A-Za-z_]+)"')
+_FLAG_IN_COT = re.compile(r"""["'](-{1,2}[A-Za-z0-9_][A-Za-z0-9_-]*)["']""")
 _EXPOSURE_CAP = re.compile(r"#define\s+MAXIMUM_ALLOWED_EXPOSURE_IN_MICROSECONDS\s+(\d+)")
 _DECLARED_PARAMETER = re.compile(r'declare_parameter(?:<[^>]*>)?\(\s*["\']([^"\']+)["\']')
 _SRV_IMPORT = re.compile(r"^\s*from\s+(\w+)\.srv\s+import\s+(\w+)", re.MULTILINE)
@@ -60,10 +60,14 @@ def grabber_exposure_cap_us(common_h: Path = GRABBER_COMMON_H) -> int:
     return int(_EXPOSURE_CAP.search(common_h.read_text(encoding="utf-8", errors="replace")).group(1))
 
 
+def flags_in_source(source: str) -> Set[str]:
+    """Every quoted command-line flag (long or short, hyphens and digits included) in Python source."""
+    return set(_FLAG_IN_COT.findall(source))
+
+
 def cot_grabber_flags() -> Set[str]:
     """Every flag COT's launch-args generator can write, read from its source."""
-    source = (COT_ROOT / "modules" / "grabber" / "generate_config.py").read_text(encoding="utf-8")
-    return set(_FLAG_IN_COT.findall(source))
+    return flags_in_source((COT_ROOT / "modules" / "grabber" / "generate_config.py").read_text(encoding="utf-8"))
 
 
 def key_paths(value: Any, prefix: str = "") -> Set[str]:
