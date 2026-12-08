@@ -192,6 +192,8 @@ class CapabilityStatus(BaseModel):
     satisfied: bool
     summary: str
     blockers: List[str] = []
+    # False when the tile has nothing to add: a source that is the sensible default needs no line there.
+    show_on_tile: bool = True
 
 
 class ConfigurationValidation(BaseModel):
@@ -232,20 +234,33 @@ class RequiredCapability:
     external_fields: Tuple[str, ...] = ()
 
 
+def default_wrench_source(pipeline: Optional[str], sensors: Optional[List[str]]) -> str:
+    """The measured wrench source used while none is chosen: the Grabber when it delivers, else external.
+
+    The Grabber only delivers F/T data when it is in scope and tactile sensing is selected (use_ati_force).
+    """
+    delivers = "grabber" in scope_for(pipeline, sensors) and "tactile" in (sensors or [])
+    return "grabber" if delivers else "external"
+
+
 def _evaluate_measured_wrench(
     in_scope: set, sensors: List[str], module_answers: Dict[str, dict]
 ) -> Tuple[CapabilityStatus, bool]:
     config = module_answers.get("impedance_controller", {})
     choice = config.get("measured_wrench_source") or ""
     topic = str(config.get("measured_wrench_topic") or "").strip()
-    # The Grabber only delivers F/T data when tactile sensing is selected (use_ati_force).
     grabber_in_scope = "grabber" in in_scope
     grabber_delivers = grabber_in_scope and "tactile" in sensors
+    # Nothing chosen: the Grabber when it delivers, else external.
+    if not choice and grabber_delivers:
+        choice = "grabber"
 
     def status(provider: str, satisfied: bool, summary: str, *blockers: str) -> CapabilityStatus:
         return CapabilityStatus(
             capability="measured_wrench", consumer="impedance_controller", name="Measured wrench",
             provider=provider, satisfied=satisfied, summary=summary, blockers=list(blockers),
+            # The Grabber is the default source: only a deviation or a problem is worth a line on the tile.
+            show_on_tile=not (satisfied and provider == "grabber"),
         )
 
     if choice not in ("", "grabber", "external"):
@@ -264,12 +279,6 @@ def _evaluate_measured_wrench(
             "", False, "Measured wrench: no valid source",
             f"Measured wrench: {reason}. Choose an external source or change the selection.",
         ), False
-    if not choice and grabber_delivers:
-        return status(
-            "", False, "Measured wrench: source not chosen",
-            "Measured wrench: choose a source (MAGICIAN Grabber or External).",
-        ), False
-
     # External, or unanswered while the Grabber cannot be the source.
     blockers = [] if topic else ["Measured wrench: an external source needs a measured_wrench_topic."]
     return status(

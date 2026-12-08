@@ -17,7 +17,7 @@ import sys
 from datetime import datetime
 
 from app.engine.module_config import control_rate_blockers, drop_invalid_control_rate, number_values
-from app.engine.module_dependencies import GRABBER_WRENCH_TOPIC
+from app.engine.module_dependencies import GRABBER_WRENCH_TOPIC, default_wrench_source
 from app.engine.schema import IMPEDANCE_CONTROLLER_CONFIG
 from app.engine.shared_parameters import answers_with_shared
 
@@ -42,7 +42,10 @@ def run(answers: dict) -> dict:
     # Unanswered means off until IIT confirms the default.
     outputs["force_sync_enabled"] = answers.get("force_sync_enabled", "no") == "yes"
     topic = str(answers.get("measured_wrench_topic") or "").strip()
-    if answers.get("measured_wrench_source") == "grabber":
+    source = answers.get("measured_wrench_source") or default_wrench_source(
+        answers.get("q_pipeline"), answers.get("q3_additional_sensors")
+    )
+    if source == "grabber":
         topic = topic or GRABBER_WRENCH_TOPIC
     if topic:
         outputs["measured_wrench_topic"] = topic

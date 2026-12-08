@@ -50,7 +50,7 @@ All parameters are optional: an unanswered one takes the spec default, except th
 | `force_sync_timeout_s` | 4 s | Maximum time for the initial force synchronisation |
 | `force_sync_tolerance_n` | 2 N | Accepted force mismatch before replay begins |
 | `unload_threshold_n` | 8 N | Identifies low-force conditions during unloading |
-| `measured_wrench_source` | — (no default) | Where the measured wrench comes from: `grabber` (MAGICIAN Grabber) or `external` |
+| `measured_wrench_source` | MAGICIAN Grabber when it is in scope and tactile sensing is selected, otherwise External | Where the measured wrench comes from: `grabber` (MAGICIAN Grabber) or `external` |
 | `measured_wrench_topic` | Grabber: `/magician_grabber/wrench_sensed` | ROS 2 topic of the measured wrench. Required for an external source |
 
 ## Measured wrench (required capability)

@@ -454,6 +454,8 @@ class _ModuleTile(QFrame):
             if item.widget():
                 item.widget().deleteLater()
         for cap in capabilities:
+            if not cap.show_on_tile:
+                continue
             line = QLabel(cap.summary)
             line.setObjectName("capability_status")
             line.setTextFormat(Qt.TextFormat.PlainText)

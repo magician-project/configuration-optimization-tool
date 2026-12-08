@@ -62,7 +62,19 @@ def runtime_deploy_blockers(use_case: UseCase) -> List[str]:
             f"{ms.module_name}: {blocker}"
             for blocker in blockers + capability_deploy_blockers(validation, module_id)
         )
+        if module_id == "impedance_controller" and _wrench_from_grabber(validation) and not _has_wrench_topic(ms):
+            # Results computed before the Grabber became the default source hold no topic, yet their
+            # answers still match, so they are not out of date.
+            reasons.append(f"{ms.module_name} result has no measured wrench topic: Compute again")
     return reasons
+
+
+def _wrench_from_grabber(validation) -> bool:
+    return any(c.capability == "measured_wrench" and c.provider == "grabber" for c in validation.capabilities)
+
+
+def _has_wrench_topic(module) -> bool:
+    return bool(module.compute_result.outputs.get("measured_wrench_topic"))
 
 
 def build_runtime_params(use_case: UseCase) -> dict:

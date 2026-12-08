@@ -1190,9 +1190,9 @@ IMPEDANCE_CONTROLLER_CONFIG = [
     {
         "id": "measured_wrench_source",
         "title": "Measured wrench source",
-        "tooltip": "Where the Impedance Controller gets the measured wrench (force/torque) from. The MAGICIAN "
-                   "Grabber is only valid when it is in scope and tactile sensing is selected; otherwise "
-                   "choose External and name the source in the module detail.",
+        "tooltip": "Where the measured wrench (force/torque) comes from. The MAGICIAN Grabber is only valid when it "
+                   "is in scope and tactile sensing is selected; otherwise choose External. Empty: Grabber when "
+                   "valid, else External.",
         "help_link": _IMPEDANCE_DOCS,
         "type": "select",
         "options": [

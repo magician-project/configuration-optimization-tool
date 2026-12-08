@@ -73,6 +73,14 @@ def test_the_grabber_source_falls_back_to_the_grabber_topic():
     ] == "/ft/custom"
 
 
+def test_an_unchosen_source_is_the_grabber_when_it_delivers():
+    answers = {"q_pipeline": "both", "q3_additional_sensors": ["tactile"]}
+
+    assert run(answers)["measured_wrench_topic"] == "/magician_grabber/wrench_sensed"
+    assert "measured_wrench_topic" not in run({**answers, "q3_additional_sensors": []})
+    assert "measured_wrench_topic" not in run({**answers, "q_pipeline": "grinding"})
+
+
 def test_main_leaves_the_wrench_capability_blockers_to_the_deploy_step(tmp_path, monkeypatch):
     result = _run_main(tmp_path, monkeypatch, {}, answers={"q_pipeline": "grinding"})
 

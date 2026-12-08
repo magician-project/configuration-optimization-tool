@@ -114,14 +114,33 @@ def test_a_result_that_never_evaluated_blockers_blocks_the_deploy(module_id):
     assert "Compute again" in reason
 
 
-def test_an_open_capability_blocks_the_deploy():
+def test_an_unchosen_wrench_source_deploys_with_the_grabber_topic():
     uc = _use_case(module_answers={**_MODULE_ANSWERS, "impedance_controller": {}})
+
+    assert runtime_deploy_blockers(uc) == []
+    params = build_runtime_params(uc)[RUNTIME_NODE]["ros__parameters"]
+    assert params["measured_wrench_topic"] == "/magician_grabber/wrench_sensed"
+
+
+def test_a_result_computed_before_the_grabber_default_blocks_the_deploy():
+    uc = _use_case(module_answers={**_MODULE_ANSWERS, "impedance_controller": {}})
+    # An old result of an unanswered source: same answers, so not out of date, but no topic.
+    del uc.modules["impedance_controller"].compute_result.outputs["measured_wrench_topic"]
+
+    [reason] = runtime_deploy_blockers(uc)
+
+    assert uc.modules["impedance_controller"].module_name in reason
+    assert "no measured wrench topic" in reason and "Compute again" in reason
+
+
+def test_an_open_capability_blocks_the_deploy():
+    uc = _use_case(module_answers={**_MODULE_ANSWERS, "impedance_controller": {"measured_wrench_source": "external"}})
 
     reasons = runtime_deploy_blockers(uc)
 
     assert reasons
     assert all(reason.startswith(uc.modules["impedance_controller"].module_name) for reason in reasons)
-    assert any("choose a source" in reason for reason in reasons)
+    assert any("measured_wrench_topic" in reason for reason in reasons)
     assert validate_use_case(uc).capability_blockers
 
 
