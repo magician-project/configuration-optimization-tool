@@ -132,6 +132,25 @@ def test_saving_the_questionnaire_keeps_when_a_module_was_deployed():
     assert uc.modules["cartesian_controller"].deployed_at is None
 
 
+def test_the_shared_runtime_params_is_stale_after_a_compute_that_followed_the_deploy(tmp_path):
+    uc = runtime_use_case()
+    (tmp_path / ARTIFACT_FILENAME).write_text("runtime: {}\n", encoding="utf-8")
+    for m in RUNTIME_MODULES:
+        uc.modules[m].computed_at = "2026-01-01T10:00:00+00:00"
+        uc.modules[m].deployed_at = "2026-01-01T11:00:00+00:00"
+    assert not list_artifacts(uc, "dmp", str(tmp_path)).entries[0].out_of_date
+
+    # A new compute of the Cartesian Controller matches its answers again, but the file holds the old result.
+    uc.modules["cartesian_controller"].computed_at = "2026-01-01T12:00:00+00:00"
+
+    assert list_artifacts(uc, "dmp", str(tmp_path)).entries[0].out_of_date
+
+    for m in RUNTIME_MODULES:
+        uc.modules[m].deployed_at = "2026-01-01T13:00:00+00:00"   # redeployed
+
+    assert not list_artifacts(uc, "dmp", str(tmp_path)).entries[0].out_of_date
+
+
 def test_the_shared_runtime_params_is_not_found_or_out_of_date_without_an_error(tmp_path):
     uc = runtime_use_case()
     uc.modules["dmp"].deployed_at = "2026-01-01T00:00:00+00:00"

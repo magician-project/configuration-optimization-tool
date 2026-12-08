@@ -109,8 +109,13 @@ def _runtime_entry(use_case: UseCase, module: ModuleState, runtime_dir: Optional
     # nothing to show; the file itself counts too, as deployed_at is missing in data saved before it was kept.
     if not module.deployed_at and not os.path.isfile(path):
         return None
-    # The file combines the results of all three runtime modules.
-    stale = any(is_out_of_date(use_case, m) for m in RUNTIME_MODULES)
+    # The file combines the results of all three runtime modules: it is stale when one of them changed
+    # since, or was computed again after the last Deploy (a new result matches its answers, but the
+    # file still holds the old one until the next Deploy).
+    stale = any(is_out_of_date(use_case, m) for m in RUNTIME_MODULES) or any(
+        module.deployed_at and (use_case.modules[m].computed_at or "") > module.deployed_at
+        for m in RUNTIME_MODULES
+    )
     return ArtifactEntry(
         RUNTIME_ARTIFACT_NAME, path, artifact_kind(path), os.path.isfile(path),
         out_of_date=stale, shared_runtime=True,
