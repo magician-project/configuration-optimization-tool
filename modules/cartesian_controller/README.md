@@ -12,7 +12,7 @@ the replay of the learned primitive, the unloading phase that releases the tool 
 retreat ("go away"). Force-dependent corrections come from the
 [Impedance Controller](../impedance_controller/README.md); the learned pose profile comes from the
 [DMP](../dmp/README.md). See [`CONTEXT.md`](../../CONTEXT.md) for these terms and
-[`COT_CARTESIAN_CONTROLLER.md`](../../docs/specs/COT_CARTESIAN_CONTROLLER.md) for the IIT spec.
+[`COT_CARTESIAN_CONTROLLER.md`](../../docs/specs/COT_CARTESIAN_CONTROLLER.md) for the COT team's split of IIT's inventory (not confirmed by IIT).
 
 The Cartesian Controller is in scope when the pipeline selection includes grinding. It runs in the
 same IIT grinding runtime as the DMP and the Impedance Controller, which is configured once at startup

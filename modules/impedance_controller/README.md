@@ -13,7 +13,7 @@ changes in the desired force. The correction is added to the references of the
 [Cartesian Controller](../cartesian_controller/README.md). Displacement, velocity and force limits keep
 the contact safe; exceeding the maximum contact force triggers emergency termination. See
 [`CONTEXT.md`](../../CONTEXT.md) for these terms and
-[`COT_IMPEDANCE_CONTROLLER.md`](../../docs/specs/COT_IMPEDANCE_CONTROLLER.md) for the IIT spec.
+[`COT_IMPEDANCE_CONTROLLER.md`](../../docs/specs/COT_IMPEDANCE_CONTROLLER.md) for the COT team's split of IIT's inventory (not confirmed by IIT).
 
 The Impedance Controller is in scope when the pipeline selection includes grinding. It runs in the
 same IIT grinding runtime as the DMP and the Cartesian Controller, which is configured once at startup

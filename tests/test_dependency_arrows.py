@@ -145,17 +145,14 @@ def _all_states(status="ok", **overrides):
     return {m: _state(m, overrides.get(m, status)) for m in MODULES}
 
 
-def test_grid_draws_arrows_only_between_in_scope_modules(qapp):
+def test_grid_draws_all_arrows_also_for_out_of_scope_modules(qapp):
     grid = ModuleGrid()
 
-    grid.update_modules({
-        "grabber": _state("grabber", "ok"),
-        "vision_classifier": _state("vision_classifier", "ok"),
-        "tactile_sensor": _state("tactile_sensor", "out_of_scope"),
-        "impedance_controller": _state("impedance_controller", "out_of_scope"),
-    })
+    grid.update_modules(_all_states("out_of_scope", grabber="ok", vision_classifier="ok"))
 
-    assert grid.dependency_edges() == [VisibleEdge("grabber", "vision_classifier")]
+    assert VisibleEdge("grabber", "vision_classifier") in grid.dependency_edges()
+    assert VisibleEdge("grabber", "tactile_sensor") in grid.dependency_edges()
+    assert len(grid.group_edges()) == 3
 
 
 def test_grid_draws_the_full_architecture_while_not_assessed(qapp):
@@ -181,13 +178,14 @@ def test_grid_draws_arrows_before_any_module_state_is_loaded(qapp):
     assert grid.dependency_edges()
 
 
-def test_not_assessed_does_not_hide_arrows_but_out_of_scope_still_does(qapp):
+def test_arrows_do_not_change_when_a_module_goes_out_of_scope(qapp):
     grid = ModuleGrid()
+    grid.update_modules(_all_states("ok"))
+    before = (grid.dependency_edges(), grid.group_edges())
 
-    grid.update_modules(_all_states("not_assessed", tactile_sensor="out_of_scope"))
+    grid.update_modules(_all_states("ok", tactile_sensor="out_of_scope"))
 
-    assert VisibleEdge("grabber", "tactile_sensor") not in grid.dependency_edges()
-    assert VisibleEdge("grabber", "vision_classifier") in grid.dependency_edges()
+    assert (grid.dependency_edges(), grid.group_edges()) == before
 
 
 def test_grid_draws_group_arrows_between_group_frames(qapp):

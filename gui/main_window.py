@@ -5,14 +5,18 @@ Manages navigation between the Home page and individual Use Case pages.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QStackedWidget,
 )
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QIcon, QPixmap
 
 from gui.pages.home_page import HomePage
 from gui.pages.use_case_page import UseCasePage
 
+ASSETS_DIR = Path(__file__).parent / "assets"
 _HEADER_STYLE = (
     "background: #162759; color: white; padding: 10px 24px;"
 )
@@ -25,8 +29,17 @@ class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle("Configuration Optimization Tool — MAGICIAN")
+        self.setWindowIcon(QIcon(str(ASSETS_DIR / "magician_emblem.png")))
         self.setMinimumSize(960, 680)
         self._build_ui()
+
+    def _logo_pixmap(self, filename: str, height: int) -> QPixmap:
+        """Logo scaled to ``height`` logical pixels, rendered at the screen's native resolution."""
+        ratio = self.devicePixelRatioF()
+        pixmap = QPixmap(str(ASSETS_DIR / filename)).scaledToHeight(
+            round(height * ratio), Qt.TransformationMode.SmoothTransformation)
+        pixmap.setDevicePixelRatio(ratio)
+        return pixmap
 
     def _build_ui(self) -> None:
         central = QWidget()
@@ -42,16 +55,25 @@ class MainWindow(QMainWindow):
         h_layout = QHBoxLayout(header)
         h_layout.setContentsMargins(24, 0, 24, 0)
 
-        logo = QLabel("MAGICIAN")
-        logo.setStyleSheet("font-size: 18px; font-weight: 900; letter-spacing: 2px; color: white;")
+        # White versions of the logo: the coloured one is dark blue and disappears on the dark header
+        emblem = QLabel()
+        emblem.setPixmap(self._logo_pixmap("magician_emblem_white.png", 30))
+        emblem.setStyleSheet("background: transparent; padding: 0;")
+        h_layout.addWidget(emblem)
+        h_layout.addSpacing(8)
+
+        logo = QLabel()
+        logo.setPixmap(self._logo_pixmap("magician_wordmark_white.png", 16))
+        logo.setStyleSheet("background: transparent; padding: 0;")
         h_layout.addWidget(logo)
 
+        # The header style pads every label, so the separator and title reset their padding
         sep = QLabel("|")
-        sep.setStyleSheet("color: #4a6fa5; margin: 0 10px;")
+        sep.setStyleSheet("color: #4a6fa5; padding: 0; margin: 0 8px;")
         h_layout.addWidget(sep)
 
         title = QLabel("Configuration Optimization Tool")
-        title.setStyleSheet("font-size: 14px; font-weight: bold; color: #c8d8ea;")
+        title.setStyleSheet("font-size: 14px; font-weight: bold; color: #c8d8ea; padding: 0;")
         h_layout.addWidget(title)
         h_layout.addStretch()
         root.addWidget(header)
