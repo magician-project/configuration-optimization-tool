@@ -102,9 +102,8 @@ def test_the_shared_runtime_params_is_listed_for_each_grinding_tile_once_deploye
     uc = runtime_use_case()
     runtime_file = tmp_path / ARTIFACT_FILENAME
     runtime_file.write_text("runtime: {}\n", encoding="utf-8")
-    assert [e.name for e in list_artifacts(uc, module_id, str(tmp_path)).entries] == []
-
     uc.modules[module_id].deployed_at = "2026-01-01T00:00:00+00:00"
+
     listing = list_artifacts(uc, module_id, str(tmp_path))
 
     [entry] = listing.entries
@@ -112,6 +111,25 @@ def test_the_shared_runtime_params_is_listed_for_each_grinding_tile_once_deploye
         RUNTIME_ARTIFACT_NAME, str(runtime_file), True, True,
     )
     assert "whole IIT grinding runtime" in listing.runtime_note
+
+
+def test_the_shared_runtime_params_is_listed_when_the_file_exists_without_a_deploy_date(tmp_path):
+    uc = runtime_use_case()
+    assert list_artifacts(uc, "dmp", str(tmp_path)).entries == []
+
+    (tmp_path / ARTIFACT_FILENAME).write_text("runtime: {}\n", encoding="utf-8")
+
+    assert [e.name for e in list_artifacts(uc, "dmp", str(tmp_path)).entries] == [RUNTIME_ARTIFACT_NAME]
+
+
+def test_saving_the_questionnaire_keeps_when_a_module_was_deployed():
+    uc = runtime_use_case()
+    uc.modules["dmp"].deployed_at = "2026-01-01T00:00:00+00:00"
+
+    apply_impacts_to_modules(uc, compute_impacts(uc.answers, uc.module_answers))
+
+    assert uc.modules["dmp"].deployed_at == "2026-01-01T00:00:00+00:00"
+    assert uc.modules["cartesian_controller"].deployed_at is None
 
 
 def test_the_shared_runtime_params_is_not_found_or_out_of_date_without_an_error(tmp_path):

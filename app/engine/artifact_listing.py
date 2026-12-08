@@ -102,10 +102,13 @@ def list_artifacts(use_case: UseCase, module_id: str, runtime_dir: Optional[str]
 
 
 def _runtime_entry(use_case: UseCase, module: ModuleState, runtime_dir: Optional[str]) -> Optional[ArtifactEntry]:
-    # The file only exists after a successful Deploy. A module that was never deployed has nothing to show.
-    if runtime_dir is None or not module.deployed_at:
+    if runtime_dir is None:
         return None
     path = os.path.join(runtime_dir, ARTIFACT_FILENAME)
+    # The file only exists after a successful Deploy. A module never deployed and without the file has
+    # nothing to show; the file itself counts too, as deployed_at is missing in data saved before it was kept.
+    if not module.deployed_at and not os.path.isfile(path):
+        return None
     # The file combines the results of all three runtime modules.
     stale = any(is_out_of_date(use_case, m) for m in RUNTIME_MODULES)
     return ArtifactEntry(
