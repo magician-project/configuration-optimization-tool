@@ -42,21 +42,21 @@ def test_compute_reads_the_answers_from_when_the_runner_was_created(tmp_path, mo
     now = datetime.now(timezone.utc).isoformat()
     uc = UseCase(id="snap", name="Snap", created_at=now, updated_at=now,
                  answers=QuestionnaireAnswers(q_pipeline="inspection"),
-                 module_answers={"grabber": {"q_grab_exposure": 1234}})
+                 module_answers={"grabber": {"q_grab_exposure": 400}})
     json_store.save(uc)
     outcome, done = [], threading.Event()
     runner = ComputeRunner(uc, "grabber", lambda line: None,
                            lambda success, path: (outcome.append((success, path)), done.set()))
 
     # The partner saves new answers before the subprocess has read its input.
-    uc.module_answers["grabber"]["q_grab_exposure"] = 9999
+    uc.module_answers["grabber"]["q_grab_exposure"] = 700
     json_store.save(uc)
     _run_to_completion(runner, done)
 
     [(success, result_path)] = outcome
     assert success
     with open(result_path, encoding="utf-8") as f:
-        assert json.load(f)["outputs"]["exposure"] == 1234
+        assert json.load(f)["outputs"]["exposure"] == 400
 
 
 def test_a_run_stays_registered_until_it_finishes_and_blocks_a_second_run(tmp_path, monkeypatch):

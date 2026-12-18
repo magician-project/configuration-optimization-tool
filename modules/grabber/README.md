@@ -1,21 +1,40 @@
 # Module: Grabber
 
-**ROS 2 node:** `/magician_grabber`  
-**Action type:** Reconfiguration (no retraining required)
+**Node:** `magician_grabber` (package `rclcpp_magician_grabber`, the ROS 2 Grabber of the MAGICIAN rig)  
+**Action type:** Startup configuration: the node is restarted with new launch arguments  
+**Evidence: Code** — checked in ticket 6147 against `magician_grabber@7105ab87cc`. Not run on a live node, so nothing here is *Verified*.
 
 ## What this module does
 
-The Grabber module configures the physical manipulation end-effector of MAGICIAN.
-Based on the questionnaire answers it determines the correct number of arms,
-camera type, extra sensor configuration, and lighting settings, then fires the
-corresponding `ros2 param set` commands to the running node.
+The Grabber module turns the questionnaire answers about the camera, sensors and lighting into the
+**launch arguments**: one line of command-line flags (`launch_args.txt`) for the Grabber.
+
+The Grabber is configured by command-line flags only (`parse_arguments` in `magician_grabber/src/common.h`).
+It declares **no ROS parameters**, creates **no services** and reads **no parameter file**
+(`--ros-args --params-file` is ignored). COT therefore generates no `ros2 param set` or service
+command and no `params.yaml`; it never starts or restarts the Grabber.
+
+COT configures the ROS 2 node. The standalone `magician_grabber` of the same repository records datasets to
+disk, has other defaults, and is outside COT.
+
+Start the node with the flags in the file:
+
+```bash
+ros2 run rclcpp_magician_grabber magician_grabber <flags in launch_args.txt>
+```
+
+A flag is written only for an answer the use case gave; a flag left out keeps the node's own default. Where the node starts with
+a feature on, a flag turns it off: `--notrigger` (no manual light trigger, written when the Arduino is used and the
+lighting mode is not the trigger). COT never switches the Arduino off (`--noarduino`): the rig always has the light
+controller, and the vision classifier reads the distance topics of its distance sensors.
 
 ## File overview
 
 | File | Purpose |
 |---|---|
-| `compute.py` | Reads questionnaire answers → derives parameter values → writes `result.json` |
-| `ros_interface.py` | Translates `result.json` outputs into `ROS2Command` objects |
+| `compute.py` | Reads questionnaire answers → derives the flag values → writes `result.json`, `launch_args.txt` and the notes |
+| `generate_config.py` | Turns the outputs into the launch arguments |
+| `ros_interface.py` | Returns one note with the path of `launch_args.txt` |
 | `README.md` | This file |
 
 ## Inputs (from questionnaire)
@@ -23,68 +42,96 @@ corresponding `ros2 param set` commands to the running node.
 These fields remain in the **global questionnaire** (`QuestionnaireAnswers`) because they
 influence multiple modules:
 
-| Question key | Description |
-|---|---|
-| `q1_robot_arms` | `"single"` or `"multiple"` |
-| `q1_num_arms` | Number of arms (int, only when multiple) |
-| `q2_camera_type` | Camera driver variant (`"standard"`, `"gige"`, `"other"`) |
-| `q2_camera_spec` | Optional camera model string |
-| `q2_camera_resolution` | `{"width": int, "height": int}` |
-| `q2_camera_framerate` | Target frame rate in Hz |
-| `q2_stream_shm` | `"yes"` / `"no"` — publish frames to shared memory |
-| `q2_stream_shm_name` | POSIX SHM stream name (default `"stream1"`) |
-| `q3_additional_sensors` | `["tactile"]`, `["distance"]`, or both |
-| `q4_lighting` | `"sufficient"` or `"additional"` |
+| Question key | Flag | Description |
+|---|---|---|
+| `q2_camera_type` | `--camera` | `"standard"`, `"gige"` or `"other"`; the camera is always on |
+| `q2_camera_resolution` | `--size` | `{"width": int, "height": int}` (node default 2448 × 2048) |
+| `q2_camera_framerate` | `--fps` | Target frame rate in Hz (node default 20) |
+| `q2_stream_shm` | `--stream` | `"yes"` / `"no"`. The node always streams to shared memory; `"no"` cannot be applied and is noted |
+| `q2_stream_shm_name` | `--camerastream` | POSIX SHM stream name (node default `"stream1"`) |
+| `q3_additional_sensors` | `--distance`, `--accelerometer`, `--force` | `"distance"` needs the Arduino, `"tactile"` the Teensy, the ATI sensor and the Arduino |
+
+Other answers (number of robot arms, camera model, extra lighting) are not read by the Grabber: the
+node has no setting for them.
 
 ## Module-specific hardware configuration (Grabber Config tab)
 
 These fields live in `module_answers["grabber"]` (`q_grab_*`), rendered in the
 **Module Configuration** tab of the Grabber detail panel. The `?` help in the GUI uses
-plain language and links here for the technical details (CLI flag, defaults):
+plain language and links here for the technical details (command-line flag, defaults). The defaults are those
+of the ROS 2 node; a flag is only written for a value the partner changed:
 
-| Field | CLI flag | Description |
+| Field | Command-line flag | Description |
 |---|---|---|
-| `q_grab_exposure` | `--exposure` | Camera exposure time in µs (capped at 50 000) |
-| `q_grab_gain` | `--gain` | Analogue gain |
-| `q_grab_blacklevel` | `--blacklevel` | Black-level offset |
-| `q_grab_arduino_path` | `--arduino` | Arduino serial port (default `/dev/ttyUSB0`) |
-| `q_grab_lighting_mode` | `--rlight/--dlight/--tlight/--trigger` | LED ring control mode |
-| `q_grab_teensy_path` | `--teensy` | Teensy serial port (default `/dev/ttyACM0`) |
-| `q_grab_force_sensor_ip` | `--atiip` | ATI NetFT IP address |
-| `q_grab_force_sensor_port` | `--atiport` | ATI NetFT UDP port (default 49152) |
-| `q_grab_tactile_stream` | `--tactilestream` | Tactile SHM stream name (default `"stream_tactile"`) |
-| `q_grab_run_duration` | `--duration` | Max capture seconds (0 = run forever) |
-| `q_grab_countdown` | `--countdown` | Seconds to count down before starting |
-| `q_grab_compress` | `--compress` | Save frames as PNG instead of PNM |
-| `q_grab_silent` | `--silent` | Suppress per-frame progress output |
-| `q_grab_unixtime` | `--unixtime` | Use Unix epoch timestamps |
+| `q_grab_exposure` | `--exposure` | Camera exposure time in µs. Node default 650, the value the vision classifier is tuned for. COT limits it to 750: the node does not allow more without `--I_know_what_I_am_doing`, which COT never writes |
+| `q_grab_gain` | `--gain` | Analogue gain (node default 0.0) |
+| `q_grab_blacklevel` | `--blacklevel` | Black-level offset (node default 0.0) |
+| `q_grab_arduino_path` | `--arduino` | Arduino serial port (node default `/dev/serial/by-id/usb-FTDI_FT232R_USB_UART_A5069RR4-if00-port0`) |
+| `q_grab_lighting_mode` | `--rlight/--dlight/--tlight/--trigger` | LED ring control mode. The node reads `--dlight` and `--tlight` but does not use them: it starts the controller in round-robin mode |
+| `q_grab_teensy_path` | `--teensy` | Teensy serial port (node default `/dev/ttyACM0`) |
+| `q_grab_force_sensor_ip` | `--atiip` | ATI NetFT IP address (node default `192.168.137.201`) |
+| `q_grab_force_sensor_port` | `--atiport` | ATI NetFT UDP port (node default 49152) |
+| `q_grab_tactile_stream` | `--tactilestream` | Tactile SHM stream name (node default `"stream_tactile"`) |
+| `q_grab_run_duration` | `--duration` | Max capture seconds (0 = run forever, `--forever`) |
+
+## Flags COT does not write
+
+The full list, with the reason per flag, is in `docs/COT_integration_map.md` (Grabber), and the tests fail
+when upstream adds or drops a flag. In short:
+
+- **Intentionally not configurable:** interactive, privileged or development flags (`--help`, `--view`, `--kb`,
+  `--speak`, `--rt`, `--all`, `--simulate`, ...), the exposure override `--I_know_what_I_am_doing`, the alias `--time`, and
+  `--silent`, `--unixtime`, `--countdown`, `--compress` and `--ram`, which have no effect in the ROS 2 node because
+  it has no file output.
+- **Follow-up ticket:** the light controller over Ethernet and polarization (`--controller-ip`, `--pico2`, `--ethernet`,
+  `--exposure-locked`, `--polarization`, `--skip`, ...) and the output location (`--output`, `--nooutput`).
 
 ## Outputs (written to `result.json`)
 
+Flat `str` / `int` / `float` / `bool` values, present only for an answer the use case gave:
+
 | Key | Type | Description |
 |---|---|---|
-| `multi_arm_mode` | `int` (0/1) | Whether multi-arm mode is active |
-| `num_arms` | `int` | Number of active arms |
-| `camera_type` | `str` | Camera driver string |
-| `camera_spec` | `str` | Optional camera model identifier |
-| `extra_sensor_mask` | `int` | Bitmask: tactile=1, vision=2 |
-| `extra_lighting` | `int` (0/1) | Extra lighting channels enabled |
+| `use_camera` | `bool` | Camera thread on |
+| `use_arduino` | `bool` | Arduino (distance sensors and lighting controller) used |
+| `use_teensy`, `use_ati_force` | `bool` | Tactile sensing: accelerometer and force sensor |
+| `stream_data` | `bool` | Answer to the shared memory streaming question |
+| `width`, `height`, `frame_rate`, `exposure`, `gain`, `black_level` | `int` / `float` | Camera settings; `exposure` is already limited to 750 |
+| `ati_ip`, `ati_port`, `arduino_path`, `teensy_path`, `camera_stream_name`, `tactile_stream_name` | `str` / `int` | Addresses, ports and stream names |
+| `lighting_mode` | `str` | `none`, `rlight`, `dlight`, `tlight` or `trigger` |
+| `run_forever`, `max_time_seconds` | `bool` / `int` | Run time |
 
-## ROS 2 commands fired
+`result.json` also holds `notes`: how to start the Grabber, what is *Implemented, not Verified*, and every answer the
+node cannot apply (streaming off, exposure limited, `--dlight`/`--tlight` not used).
 
-All commands are `ros2 param set` on `/magician_grabber`:
-- `multi_arm_mode`, `num_arms`, `camera_type`, `camera_spec`, `extra_sensor_mask`, `extra_lighting`
+## Artifact
 
-Followed by a `/magician_grabber/reload_config` service call.
+`launch_args.txt`: one line starting with `magician_grabber`, for example
+
+```
+magician_grabber --camera --distance --stream --fps 25.0 --exposure 650 --rlight --notrigger --forever
+```
+
+## Commands fired on deploy
+
+None except one note with the path of `launch_args.txt`. The node has no ROS parameters and no services, so COT cannot
+set anything on a running node and never starts or restarts it. Restart the node with the new flags.
+
+## Evidence
+
+| Statement | Evidence |
+|---|---|
+| The node is configured by command-line flags only; it declares no parameters and creates no services | **Code** (`parse_arguments`, `ros_magician_grabber.cpp`) |
+| Defaults, the 750 µs exposure limit, the flags the node ignores | **Code** |
+| The flags work as described when the node is started with them | Implemented, not **Verified** (ROADMAP Q2-E) |
+| `--notrigger` combined with `--rlight`, `--dlight` or `--tlight` | Unknown: the source does not show it |
 
 ## How to contribute
 
-1. **Edit `compute.py`** — add or modify the logic in `run(answers)` that derives parameter values from questionnaire answers. The function must return a flat `dict` of `str | int | float` values.
-2. **Edit `ros_interface.py`** — if you add new output keys, add the corresponding `ROS2Command` entries in `get_commands(outputs)`.
+1. **Edit `compute.py`** — add or modify the logic in `run(answers)` that derives values from questionnaire answers. The function must return a flat `dict` of `str | int | float | bool` values, set only for an answer the use case gave.
+2. **Edit `generate_config.py`** — add the command-line flag to `generate_launch_args(outputs)`. A flag must exist in `parse_arguments` of the Grabber; `tests/test_upstream_artifacts.py` checks this against the repository next to COT.
 3. Test by running:
    ```
    python -m modules.grabber.compute <path/to/use_case.json> <output_dir>
    ```
-4. Check the generated `result.json` in `<output_dir>`.
-
-> All values passed to ROS 2 must be `str`, `int`, `float`, or `bool`. No lists or dicts.
+4. Check the generated `result.json` and `launch_args.txt` in `<output_dir>`.

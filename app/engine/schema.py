@@ -141,22 +141,23 @@ SCHEMA = {
             "id": "q2_camera_framerate",
             "section": "B",
             "title": "Target frame rate (Hz)",
-            "tooltip": "Target capture frequency. Rates above 10 Hz require RAM-backed storage (memory instead of disk).",
+            "tooltip": "Target capture frequency in Hz. Default: 20.",
             "type": "number",
             "min": 1,
             "max": 200,
-            "default": 10,
+            "default": 20,
         },
         {
             "id": "q2_stream_shm",
             "section": "B",
             "title": "Stream frames to shared memory",
-            "tooltip": "Publish camera frames to shared memory (fast data sharing between programs on this computer) "
-                       "instead of, or alongside, writing files. Required for the live classifier.",
+            "tooltip": "Publish camera frames to shared memory (fast data sharing between programs on this computer). "
+                       "Required for the live classifier. The Grabber node always streams and has no setting to stop "
+                       "it, so answering No cannot be applied.",
             "type": "select",
             "options": [
                 {"value": "yes", "label": "Yes — stream to shared memory"},
-                {"value": "no",  "label": "No — file output only"},
+                {"value": "no",  "label": "No — cannot be applied, the Grabber always streams"},
             ],
             "follow_up": {
                 "condition": {"field": "q2_stream_shm", "value": "yes"},
@@ -790,23 +791,24 @@ GRABBER_CONFIG = [
     {
         "id": "q_grab_exposure",
         "title": "Camera exposure time (\u00b5s)",
-        "tooltip": "How long the camera sensor collects light for each frame, in microseconds (\u00b5s). Raise it for "
-                   "darker scenes; too high blurs moving parts. Maximum 50 000 \u00b5s. Default: 5000.",
+        "tooltip": "How long the camera sensor collects light for each frame, in microseconds (\u00b5s). Too high blurs "
+                   "moving parts. The vision classifier is tuned for 650 \u00b5s and the Grabber allows at most "
+                   "750 \u00b5s. Default: 650.",
         "help_link": _GRABBER_DOCS,
         "type": "number",
         "min": 1,
-        "max": 50000,
-        "default": 5000,
+        "max": 750,
+        "default": 650,
     },
     {
         "id": "q_grab_gain",
         "title": "Camera gain",
         "tooltip": "Amplifies the camera signal. Raise it for dark images, but a higher gain also adds image "
-                   "noise. Default: 1.0.",
+                   "noise. Default: 0.0.",
         "help_link": _GRABBER_DOCS,
         "type": "number",
         "min": 0.0,
-        "default": 1.0,
+        "default": 0.0,
     },
     {
         "id": "q_grab_blacklevel",
@@ -824,10 +826,10 @@ GRABBER_CONFIG = [
         "title": "Arduino serial port",
         "tooltip": "Port name where the Arduino (distance sensors and lighting ring) is connected to the "
                    "computer. Change it only if the device shows up under a different name. "
-                   "Default: /dev/ttyUSB0.",
+                   "Default: /dev/serial/by-id/usb-FTDI_FT232R_USB_UART_A5069RR4-if00-port0.",
         "help_link": _GRABBER_DOCS,
         "type": "text",
-        "placeholder": "/dev/ttyUSB0",
+        "placeholder": "/dev/serial/by-id/usb-FTDI_FT232R_USB_UART_A5069RR4-if00-port0",
     },
     {
         "id": "q_grab_lighting_mode",
@@ -896,52 +898,6 @@ GRABBER_CONFIG = [
         "min": 0,
         "max": 86400,
         "default": 0,
-    },
-    {
-        "id": "q_grab_countdown",
-        "title": "Countdown before capture starts (seconds)",
-        "tooltip": "Seconds to wait before capturing starts, for example to get into position. Use 0 to start "
-                   "immediately. Default: 0.",
-        "help_link": _GRABBER_DOCS,
-        "type": "number",
-        "min": 0,
-        "max": 60,
-        "default": 0,
-    },
-    {
-        "id": "q_grab_compress",
-        "title": "Compress camera frames to PNG",
-        "tooltip": "PNG gives smaller files; raw PNM is faster to write but larger. Choose raw when frame rate "
-                   "matters more than disk space.",
-        "help_link": _GRABBER_DOCS,
-        "type": "select",
-        "options": [
-            {"value": "no",  "label": "No \u2014 raw PNM (faster, larger files)"},
-            {"value": "yes", "label": "Yes \u2014 PNG (smaller files, slower)"},
-        ],
-    },
-    {
-        "id": "q_grab_silent",
-        "title": "Suppress progress output",
-        "tooltip": "Hides the progress message that is normally printed for every captured frame.",
-        "help_link": _GRABBER_DOCS,
-        "type": "select",
-        "options": [
-            {"value": "no",  "label": "No \u2014 show progress"},
-            {"value": "yes", "label": "Yes \u2014 silent"},
-        ],
-    },
-    {
-        "id": "q_grab_unixtime",
-        "title": "Use Unix epoch timestamps",
-        "tooltip": "Stores timestamps in output files as a plain number (seconds since 1 January 1970) instead "
-                   "of readable dates. Useful for automated processing.",
-        "help_link": _GRABBER_DOCS,
-        "type": "select",
-        "options": [
-            {"value": "no",  "label": "No \u2014 human-readable timestamps"},
-            {"value": "yes", "label": "Yes \u2014 Unix epoch timestamps"},
-        ],
     },
 ]
 

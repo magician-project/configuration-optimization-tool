@@ -2,12 +2,12 @@
 Grabber — compute.py
 
 Entry point for the Grabber computation step. Reads the use case answers and
-determines the ROS 2 parameter values needed to configure magician_grabber.
+derives the command-line flags for the Grabber (the ROS 2 node magician_grabber).
+The Grabber is configured by command-line flags only; see generate_config.py.
 
-Writes three files to output_dir:
+Writes two files to output_dir:
   • result.json       — COT standard result envelope
-  • params.yaml       — ROS 2 parameter YAML (pass via --params-file at launch)
-  • launch_args.txt   — equivalent CLI argument string for direct invocation
+  • launch_args.txt   — the launch arguments: one line of command-line flags
 
 Usage (called by compute_runner.py as a subprocess):
     python -m modules.grabber.compute <use_case_json_path> <output_dir>
@@ -18,31 +18,30 @@ import os
 import sys
 from datetime import datetime
 
-from modules.grabber.generate_config import generate_yaml, generate_launch_args
+from modules.grabber.generate_config import MAX_EXPOSURE_US, generate_launch_args
+
+_START_NOTE = (
+    "Start the Grabber with launch_args.txt: "
+    "ros2 run rclcpp_magician_grabber magician_grabber followed by the flags in the file. "
+    "COT does not start or restart the Grabber."
+)
+_NOT_VERIFIED_NOTE = (
+    "Implemented, not Verified: the flags are taken from the Grabber source (parse_arguments) "
+    "and have not been tried on a running node. Whether --notrigger can be combined with "
+    "--rlight, --dlight or --tlight is not shown by the source."
+)
 
 
 def run(answers: dict) -> dict:
     """
     Derive Grabber configuration from questionnaire answers.
-    Returns a flat dict of str/int/float/bool outputs.
+    Returns a flat dict of str/int/float/bool outputs. A value is only set for an answer the
+    use case gave, so a command-line flag left out keeps the node's own default.
     """
     outputs: dict = {}
 
-    # ── Robot arms ──────────────────────────────────────────────────────────
-    if answers.get("q1_robot_arms") == "multiple":
-        outputs["multi_arm_mode"] = 1
-        outputs["num_arms"] = int(answers.get("q1_num_arms") or 2)
-    else:
-        outputs["multi_arm_mode"] = 0
-        outputs["num_arms"] = 1
-
     # ── Camera ──────────────────────────────────────────────────────────────
-    cam = answers.get("q2_camera_type", "standard")
-    outputs["camera_type"] = cam if cam else "standard"
-    if answers.get("q2_camera_spec"):
-        outputs["camera_spec"] = str(answers["q2_camera_spec"])
-
-    outputs["use_camera"] = cam != "none"
+    outputs["use_camera"] = answers.get("q2_camera_type") != "none"
 
     # Camera resolution
     cam_res = answers.get("q2_camera_resolution") or {}
@@ -52,15 +51,10 @@ def run(answers: dict) -> dict:
         outputs["height"] = int(cam_res["height"])
 
     if answers.get("q2_camera_framerate"):
-        fps = float(answers["q2_camera_framerate"])
-        outputs["frame_rate"] = fps
-        # >10 Hz requires RAM-backed storage
-        outputs["use_ram"] = fps > 10.0
-    else:
-        outputs["use_ram"] = False
+        outputs["frame_rate"] = float(answers["q2_camera_framerate"])
 
     if answers.get("q_grab_exposure"):
-        outputs["exposure"] = int(answers["q_grab_exposure"])
+        outputs["exposure"] = min(int(answers["q_grab_exposure"]), MAX_EXPOSURE_US)
 
     if answers.get("q_grab_gain") is not None:
         outputs["gain"] = float(answers["q_grab_gain"])
@@ -70,24 +64,19 @@ def run(answers: dict) -> dict:
 
     # Shared memory streaming
     outputs["stream_data"] = answers.get("q2_stream_shm") == "yes"
-    outputs["camera_stream_name"] = (
-        str(answers["q2_stream_shm_name"])
-        if answers.get("q2_stream_shm_name")
-        else "stream1"
-    )
+    if answers.get("q2_stream_shm_name"):
+        outputs["camera_stream_name"] = str(answers["q2_stream_shm_name"])
 
     # ── Additional sensors ───────────────────────────────────────────────────
     sensors = answers.get("q3_additional_sensors") or []
+    lighting = answers.get("q_grab_lighting_mode") or "none"
     outputs["use_ati_force"] = "tactile" in sensors
     outputs["use_teensy"] = "tactile" in sensors
-    outputs["use_arduino"] = "distance" in sensors or "tactile" in sensors
-
-    # Keep legacy bitmask for backwards compatibility
-    sensor_mask = 0
-    if "tactile"  in sensors: sensor_mask |= 1
-    if "vision"   in sensors: sensor_mask |= 2
-    if "distance" in sensors: sensor_mask |= 4
-    outputs["extra_sensor_mask"] = sensor_mask
+    # The Arduino carries the distance sensors and the lighting controller.
+    outputs["use_arduino"] = (
+        "distance" in sensors or "tactile" in sensors or lighting != "none"
+        or bool(answers.get("q_grab_arduino_path"))
+    )
 
     # Serial paths — now in module_answers["grabber"]
     if answers.get("q_grab_arduino_path"):
@@ -95,12 +84,8 @@ def run(answers: dict) -> dict:
     if answers.get("q_grab_teensy_path"):
         outputs["teensy_path"] = str(answers["q_grab_teensy_path"])
 
-    # Tactile stream name
-    outputs["tactile_stream_name"] = (
-        str(answers["q_grab_tactile_stream"])
-        if answers.get("q_grab_tactile_stream")
-        else "stream_tactile"
-    )
+    if answers.get("q_grab_tactile_stream"):
+        outputs["tactile_stream_name"] = str(answers["q_grab_tactile_stream"])
 
     # ATI force sensor — now in module_answers["grabber"]
     if answers.get("q_grab_force_sensor_ip"):
@@ -109,13 +94,9 @@ def run(answers: dict) -> dict:
         outputs["ati_port"] = int(answers["q_grab_force_sensor_port"])
 
     # ── Lighting ─────────────────────────────────────────────────────────────
-    outputs["extra_lighting"] = 1 if answers.get("q4_lighting") == "additional" else 0
+    outputs["lighting_mode"] = lighting
 
-    lighting = answers.get("q_grab_lighting_mode", "none")  # module_answers["grabber"]
-    outputs["lighting_mode"] = lighting if lighting else "none"
-    outputs["manual_trigger_light"] = lighting == "trigger"
-
-    # ── Operational flags ──────────────────────────────────────────────────────────────
+    # ── Run time ─────────────────────────────────────────────────────────────
     run_duration = answers.get("q_grab_run_duration") or 0
     if run_duration and int(run_duration) > 0:
         outputs["run_forever"] = False
@@ -123,13 +104,30 @@ def run(answers: dict) -> dict:
     else:
         outputs["run_forever"] = True
 
-    outputs["countdown"] = int(answers.get("q_grab_countdown") or 0)
-    outputs["compress"] = answers.get("q_grab_compress", "no") == "yes"
-    outputs["silent"] = answers.get("q_grab_silent",   "no") == "yes"
-    outputs["unixtime"] = answers.get("q_grab_unixtime", "no") == "yes"
-    outputs["simulate"] = False
-
     return outputs
+
+
+def notes(answers: dict) -> list:
+    """Things to know before starting the Grabber that do not block it."""
+    found = [_START_NOTE, _NOT_VERIFIED_NOTE]
+    if answers.get("q2_stream_shm") == "no":
+        found.append(
+            "The ROS 2 node always streams to shared memory and has no flag to stop it, "
+            "so the answer 'no streaming' cannot be applied."
+        )
+    exposure = answers.get("q_grab_exposure") or 0
+    if int(exposure) > MAX_EXPOSURE_US:
+        found.append(
+            f"Exposure {int(exposure)} us is limited to {MAX_EXPOSURE_US} us: the node does not "
+            "allow more without --I_know_what_I_am_doing, which COT never writes."
+        )
+    if answers.get("q_grab_lighting_mode") in ("dlight", "tlight"):
+        found.append(
+            "The ROS 2 node reads --dlight and --tlight but does not use them: it starts the light "
+            "controller in round-robin mode whatever the flag says (ros_magician_grabber.cpp keeps its "
+            "own start command). Check this with the Grabber owner."
+        )
+    return found
 
 
 def main() -> None:
@@ -152,14 +150,6 @@ def main() -> None:
 
     os.makedirs(output_dir, exist_ok=True)
 
-    # Write params.yaml
-    yaml_str = generate_yaml(outputs)
-    yaml_path = os.path.join(output_dir, "params.yaml")
-    with open(yaml_path, "w", encoding="utf-8") as f:
-        f.write(yaml_str)
-    print(f"[grabber] ROS 2 params YAML written to {yaml_path}")
-
-    # Write launch_args.txt
     launch_str = generate_launch_args(outputs)
     args_path = os.path.join(output_dir, "launch_args.txt")
     with open(args_path, "w", encoding="utf-8") as f:
@@ -172,8 +162,8 @@ def main() -> None:
         "outputs": outputs,
         "error": None,
         "computed_at": datetime.utcnow().isoformat(),
+        "notes": notes(answers),
         "artifacts": {
-            "params_yaml": yaml_path,
             "launch_args": args_path,
         },
     }

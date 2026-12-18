@@ -93,34 +93,19 @@ ENVELOPE = Obj(
 OUTPUTS_LIST_EXCEPTIONS = {"vision_classifier": {"selected_classes"}}
 
 # ── Grabber ──────────────────────────────────────────────────────────────────
-
-GRABBER_PARAMS = _ros(
-    "magician_grabber",
-    {
-        **{k: bool for k in (
-            "use_camera", "use_arduino", "use_teensy", "use_ati_force", "stream_data", "simulate",
-            "manual_trigger_light", "use_ram", "compress", "silent", "unixtime", "run_forever",
-        )},
-    },
-    {
-        "width": int, "height": int, "frame_rate": float, "exposure": int, "gain": float,
-        "black_level": float, "ati_ip": str, "ati_port": int, "arduino_path": str, "teensy_path": str,
-        "camera_stream_name": str, "tactile_stream_name": str, "countdown": int, "max_time_seconds": int,
-    },
-)
+# The Grabber reads command-line flags only, so its one artifact is the launch arguments.
 
 _LAUNCH_BOOLEAN = {
-    "--simulate", "--camera", "--distance", "--accelerometer", "--force", "--stream", "--ram",
-    "--compress", "--silent", "--unixtime", "--forever", "--rlight", "--dlight", "--tlight", "--trigger",
+    "--camera", "--distance", "--accelerometer", "--force", "--stream", "--forever",
+    "--rlight", "--dlight", "--tlight", "--trigger", "--notrigger",
 }
 _LAUNCH_VALUES = {
     "--size": (int, int), "--fps": (float,), "--exposure": (int,), "--gain": (float,),
     "--blacklevel": (float,), "--atiip": (str,), "--atiport": (int,), "--arduino": (str,),
-    "--teensy": (str,), "--camerastream": (str,), "--tactilestream": (str,), "--countdown": (int,),
-    "--duration": (int,),
+    "--teensy": (str,), "--camerastream": (str,), "--tactilestream": (str,), "--duration": (int,),
 }
 _LIGHTING = ("--rlight", "--dlight", "--tlight", "--trigger")
-MAX_EXPOSURE_US = 50_000
+MAX_EXPOSURE_US = 750
 
 
 def launch_args_problems(text: str) -> List[str]:
@@ -159,6 +144,8 @@ def launch_args_problems(text: str) -> List[str]:
         found.append("more than one lighting flag")
     if "--forever" in flags and "--duration" in flags:
         found.append("--forever and --duration together")
+    if "--notrigger" in flags and "--trigger" in flags:
+        found.append("--notrigger and --trigger together")
     if len(flags) != len(set(flags)):
         found.append("a flag occurs more than once")
     return found
