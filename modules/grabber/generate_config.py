@@ -6,8 +6,8 @@ start the Grabber: the launch arguments, a single line of command-line flags (la
 
 The Grabber reads command-line flags only (parse_arguments in magician_grabber/src/common.h); it
 declares no ROS parameters and reads no parameter file. A flag is written only for an answer the
-use case gave. A flag left out follows the node's own default, except where the node starts with a
-feature on and a flag turns it off (--notrigger). COT never switches the Arduino off (--noarduino).
+use case gave. A flag left out follows the node's own default; COT never writes a flag that switches off
+something the node starts with (--noarduino, --notrigger).
 """
 
 # The node caps --exposure here unless --I_know_what_I_am_doing is given, which COT never writes
@@ -68,15 +68,12 @@ def generate_launch_args(outputs: dict) -> str:
     if outputs.get("tactile_stream_name"):
         parts += ["--tactilestream", str(outputs["tactile_stream_name"])]
 
+    # COT never switches off what the node starts with: not the Arduino (--noarduino: the rig always has
+    # the controller and the vision classifier reads its distance topics) and not the manual light
+    # trigger (--notrigger: the README documents --trigger as the default way the lights are stepped).
     lighting_flag = _LIGHTING_FLAG.get(str(outputs.get("lighting_mode", "none")))
     if lighting_flag:
         parts.append(lighting_flag)
-
-    # The node starts with the manual light trigger on; only a flag turns it off. The Arduino is never
-    # switched off (--noarduino): the rig always has the controller, and the vision classifier reads
-    # the distance topics of its distance sensors.
-    if outputs.get("use_arduino") and lighting_flag != "--trigger":
-        parts.append("--notrigger")
 
     if outputs.get("run_forever", True):
         parts.append("--forever")

@@ -42,6 +42,7 @@ GRABBER_FLAGS_INTENTIONALLY_NOT_CONFIGURABLE = {
     "--time",                                               # alias of --duration, which COT writes
     "--nocamera",                                           # the questionnaire has no answer without a camera
     "--noarduino",                                          # the rig always has the controller; the classifier reads its distance topics
+    "--notrigger",                                          # the README documents --trigger as the default way the lights are stepped
     "--silent", "--unixtime", "--countdown",                # the ROS node ignores them
     "--compress", "--ram",                                  # only act on file output, which the ROS node has not
 }

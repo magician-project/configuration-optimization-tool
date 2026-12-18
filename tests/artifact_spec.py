@@ -97,7 +97,7 @@ OUTPUTS_LIST_EXCEPTIONS = {"vision_classifier": {"selected_classes"}}
 
 _LAUNCH_BOOLEAN = {
     "--camera", "--distance", "--accelerometer", "--force", "--stream", "--forever",
-    "--rlight", "--dlight", "--tlight", "--trigger", "--notrigger",
+    "--rlight", "--dlight", "--tlight", "--trigger",
 }
 _LAUNCH_VALUES = {
     "--size": (int, int), "--fps": (float,), "--exposure": (int,), "--gain": (float,),
@@ -144,8 +144,6 @@ def launch_args_problems(text: str) -> List[str]:
         found.append("more than one lighting flag")
     if "--forever" in flags and "--duration" in flags:
         found.append("--forever and --duration together")
-    if "--notrigger" in flags and "--trigger" in flags:
-        found.append("--notrigger and --trigger together")
     if len(flags) != len(set(flags)):
         found.append("a flag occurs more than once")
     return found

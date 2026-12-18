@@ -27,8 +27,7 @@ _START_NOTE = (
 )
 _NOT_VERIFIED_NOTE = (
     "Implemented, not Verified: the flags are taken from the Grabber source (parse_arguments) "
-    "and have not been tried on a running node. Whether --notrigger can be combined with "
-    "--rlight, --dlight or --tlight is not shown by the source."
+    "and have not been tried on a running node."
 )
 
 
@@ -125,7 +124,7 @@ def notes(answers: dict) -> list:
         found.append(
             "The ROS 2 node reads --dlight and --tlight but does not use them: it starts the light "
             "controller in round-robin mode whatever the flag says (ros_magician_grabber.cpp keeps its "
-            "own start command). Check this with the Grabber owner."
+            "own start command)."
         )
     return found
 
