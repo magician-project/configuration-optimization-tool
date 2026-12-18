@@ -326,7 +326,11 @@ def test_grabber_writes_the_given_controller_address_instead_of_ethernet(address
     assert "--ethernet" not in flags
 
 
-@pytest.mark.parametrize("address", ["10.0.0.5:", "10.0.0.5:0", "10.0.0.5:65536", "10.0.0.5:ab", ":23", "10 0.0.5"])
+@pytest.mark.parametrize(
+    "address",
+    ["10.0.0.5:", "10.0.0.5:0", "10.0.0.5:65536", "10.0.0.5:ab", ":23", "10 0.0.5",
+     "10.0.0.5;id;#", "10.0.0.5:23;id", "$(id)", "`id`", "10.0.0.5|id", "a" * 64],
+)
 def test_grabber_refuses_a_controller_address_the_node_would_stop_at(address):
     with pytest.raises(ValueError, match="stop at start-up"):
         grabber_run({"q_grab_controller_connection": "ethernet", "q_grab_controller_address": address})
@@ -364,6 +368,27 @@ def test_grabber_says_exposure_locked_needs_firmware_1_33_and_skipping_firmware_
     assert not any("2.2" in n for n in grabber_notes(answers))
     assert any("2.2" in n for n in grabber_notes({**answers, "q_grab_skip_lights": ["5"]}))
     assert not any("1.33" in n for n in grabber_notes({"q_grab_controller_connection": "ethernet"}))
+
+
+def test_grabber_writes_free_text_answers_as_single_shell_words():
+    import shlex
+
+    nasty = "/dev/tty;id #$(id) `id` 'x'"
+    outputs = {"arduino_path": nasty, "teensy_path": nasty, "ati_ip": nasty, "run_forever": False,
+               "camera_stream_name": nasty, "tactile_stream_name": nasty}
+
+    words = shlex.split(generate_launch_args(outputs))
+
+    assert words == ["magician_grabber"] + [
+        w for flag in ("--atiip", "--arduino", "--teensy", "--camerastream", "--tactilestream") for w in (flag, nasty)
+    ]
+
+
+def test_grabber_writes_ordinary_free_text_answers_unquoted():
+    line = generate_launch_args({"arduino_path": "/dev/ttyACM0", "ati_ip": "192.168.1.1", "camera_stream_name": "cam1",
+                                 "run_forever": False})
+
+    assert line == "magician_grabber --atiip 192.168.1.1 --arduino /dev/ttyACM0 --camerastream cam1"
 
 
 def test_grabber_skips_the_ticked_lights_in_order_once():

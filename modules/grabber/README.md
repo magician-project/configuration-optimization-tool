@@ -69,7 +69,7 @@ of the ROS 2 node; a flag is only written for a value the partner changed:
 | `q_grab_arduino_path` | `--arduino` | Arduino serial port (node default `/dev/serial/by-id/usb-FTDI_FT232R_USB_UART_A5069RR4-if00-port0`) |
 | `q_grab_lighting_mode` | `--rlight/--dlight/--tlight/--trigger` | LED ring control mode. The node reads `--dlight` and `--tlight` but does not use them: it starts the controller in round-robin mode |
 | `q_grab_controller_connection` | `--ethernet` | `"usb"` (node default, nothing written) or `"ethernet"`. Ethernet reaches the Pico 2 light controller at `192.168.137.64:23` with the firmware 2.2 start-up of the node. There is no "no controller" choice: COT does not write `--noarduino` |
-| `q_grab_controller_address` | `--controller-ip` | Only for Ethernet: `<ip>` or `<ip>:<port>`. Written instead of `--ethernet` (it also selects Ethernet and the Pico 2). An address `parse_arguments` would stop at (empty host, port outside 1 to 65535, blanks) makes the compute step fail rather than write a line that stops the node |
+| `q_grab_controller_address` | `--controller-ip` | Only for Ethernet: `<ip>` or `<ip>:<port>`. Written instead of `--ethernet` (it also selects Ethernet and the Pico 2). An address `parse_arguments` would stop at, or anything but a host name or IPv4 address (letters, digits, dot, hyphen; no blanks or shell characters), makes the compute step fail rather than write a line that stops the node or is unsafe to paste into a shell |
 | `q_grab_exposure_locked` | `--exposure-locked` | Only for Ethernet: `"yes"` lets the controller step the lights once per exposure (firmware 1.33 or newer). The node sets the controller up for it only over Ethernet, so without Ethernet it is not written and a note says so. Written after the lighting flag |
 | `q_grab_skip_lights` | `--skip` | Lights 1 to 6 that stay off (a broken COB), written as `--skip 5,6`. Honoured on every lighting path and firmware, except that with `--exposure-locked` the controller's own schedule needs firmware 2.2. All six off is refused: the node exits |
 | `q_grab_teensy_path` | `--teensy` | Teensy serial port (node default `/dev/ttyACM0`) |
@@ -125,7 +125,9 @@ Which controller and firmware a partner rig has is not known yet (ticket 5818); 
 
 ## Artifact
 
-`launch_args.txt`: one line starting with `magician_grabber`, for example
+`launch_args.txt`: one line starting with `magician_grabber`. Free-text answers (ports, addresses, stream names) are
+written as one shell word each (`shlex.quote`), because the operator pastes the line into a shell; ordinary values stay
+unchanged. For example
 
 ```
 magician_grabber --camera --distance --stream --fps 25.0 --exposure 650 --rlight --ethernet --skip 5 --forever

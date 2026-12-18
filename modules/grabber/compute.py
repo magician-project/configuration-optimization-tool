@@ -15,6 +15,7 @@ Usage (called by compute_runner.py as a subprocess):
 
 import json
 import os
+import re
 import sys
 from datetime import datetime, timezone
 
@@ -36,8 +37,9 @@ def _controller_address(text) -> str:
     """Check "host" or "host:port" the way parse_arguments does: the node exits on a bad port."""
     address = str(text).strip()
     host, port = address.rsplit(":", 1) if ":" in address else (address, None)
-    valid_port = port is None or (port.isdigit() and 0 < int(port) <= 65535)
-    if not host or len(host) >= 64 or any(c.isspace() for c in address) or not valid_port:
+    valid_port = port is None or (re.fullmatch(r"[0-9]{1,5}", port) and 0 < int(port) <= 65535)
+    # A host name or IPv4 address only: the address ends up in a line the operator pastes into a shell.
+    if not re.fullmatch(r"[A-Za-z0-9.-]{1,63}", host) or not valid_port:
         raise ValueError(
             f"Lighting controller address {address!r} is not <ip> or <ip>:<port> (port 1 to 65535); "
             "the Grabber would stop at start-up."

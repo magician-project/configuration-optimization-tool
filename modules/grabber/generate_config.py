@@ -10,6 +10,8 @@ use case gave. A flag left out follows the node's own default; COT never writes 
 something the node starts with (--noarduino, --notrigger).
 """
 
+import shlex
+
 # The node caps --exposure here unless --I_know_what_I_am_doing is given, which COT never writes
 # (MAXIMUM_ALLOWED_EXPOSURE_IN_MICROSECONDS in common.h; tests check the two stay equal).
 MAX_EXPOSURE_US = 750
@@ -21,6 +23,11 @@ _LIGHTING_FLAG = {
     "tlight":  "--tlight",
     "trigger": "--trigger",
 }
+
+
+def _text(value) -> str:
+    """A free-text answer as one shell word: the operator pastes the line into a shell."""
+    return shlex.quote(str(value))
 
 
 def generate_launch_args(outputs: dict) -> str:
@@ -54,19 +61,19 @@ def generate_launch_args(outputs: dict) -> str:
         parts += ["--blacklevel", str(float(outputs["black_level"]))]
 
     if outputs.get("ati_ip"):
-        parts += ["--atiip", str(outputs["ati_ip"])]
+        parts += ["--atiip", _text(outputs["ati_ip"])]
     if outputs.get("ati_port"):
         parts += ["--atiport", str(int(outputs["ati_port"]))]
 
     if outputs.get("arduino_path"):
-        parts += ["--arduino", str(outputs["arduino_path"])]
+        parts += ["--arduino", _text(outputs["arduino_path"])]
     if outputs.get("teensy_path"):
-        parts += ["--teensy", str(outputs["teensy_path"])]
+        parts += ["--teensy", _text(outputs["teensy_path"])]
 
     if outputs.get("camera_stream_name"):
-        parts += ["--camerastream", str(outputs["camera_stream_name"])]
+        parts += ["--camerastream", _text(outputs["camera_stream_name"])]
     if outputs.get("tactile_stream_name"):
-        parts += ["--tactilestream", str(outputs["tactile_stream_name"])]
+        parts += ["--tactilestream", _text(outputs["tactile_stream_name"])]
 
     # COT never switches off what the node starts with: not the Arduino (--noarduino: the rig always has
     # the controller and the vision classifier reads its distance topics) and not the manual light
@@ -80,7 +87,7 @@ def generate_launch_args(outputs: dict) -> str:
     # node clears the manual trigger for it.
     if outputs.get("controller_connection") == "ethernet":
         if outputs.get("controller_address"):
-            parts += ["--controller-ip", str(outputs["controller_address"])]
+            parts += ["--controller-ip", _text(outputs["controller_address"])]
         else:
             parts.append("--ethernet")
         if outputs.get("exposure_locked"):
