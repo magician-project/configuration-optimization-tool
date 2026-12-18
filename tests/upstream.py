@@ -17,10 +17,11 @@ COT_ROOT = Path(__file__).resolve().parent.parent
 UPSTREAM_ROOT = COT_ROOT.parent
 
 GRABBER_COMMON_H = UPSTREAM_ROOT / "magician_grabber" / "src" / "common.h"
+GRABBER_ROS_NODE = UPSTREAM_ROOT / "magician_grabber" / "src" / "ros_magician_grabber.cpp"
 VISION_PRESET = UPSTREAM_ROOT / "magician_vision_classifier" / "recommended_configuration.json"
 VISION_NODE = UPSTREAM_ROOT / "magician_vision_classifier" / "mvc" / "inference" / "live_torch_ros.py"
 
-_FLAG_IN_PARSER = re.compile(r'strcmp\(\s*argv\[i\]\s*,\s*"(-[^"]+)"\s*\)')
+_FLAG_IN_PARSER = re.compile(r'strcmp\(\s*argv\[\w+\]\s*,\s*"(-[^"]+)"\s*\)')
 _FLAG_IN_COT = re.compile(r"""["'](-{1,2}[A-Za-z0-9_][A-Za-z0-9_-]*)["']""")
 _EXPOSURE_CAP = re.compile(r"#define\s+MAXIMUM_ALLOWED_EXPOSURE_IN_MICROSECONDS\s+(\d+)")
 _DECLARED_PARAMETER = re.compile(r'declare_parameter(?:<[^>]*>)?\(\s*["\']([^"\']+)["\']')
@@ -49,10 +50,13 @@ def vision_services(node: Path = VISION_NODE) -> Dict[str, str]:
 
 
 
-def grabber_parser_flags(common_h: Path = GRABBER_COMMON_H) -> Set[str]:
-    """Every flag that ``parse_arguments`` in common.h compares an argument with."""
+def grabber_parser_flags(common_h: Path = GRABBER_COMMON_H, ros_node: Path = GRABBER_ROS_NODE) -> Set[str]:
+    """Every flag ``parse_arguments`` in common.h compares an argument with, plus the flags the ROS node reads itself."""
     text = common_h.read_text(encoding="utf-8", errors="replace")
-    return set(_FLAG_IN_PARSER.findall(text[text.index("parse_arguments("):]))
+    flags = set(_FLAG_IN_PARSER.findall(text[text.index("parse_arguments("):]))
+    if ros_node.is_file():
+        flags |= set(_FLAG_IN_PARSER.findall(ros_node.read_text(encoding="utf-8", errors="replace")))
+    return flags
 
 
 def grabber_exposure_cap_us(common_h: Path = GRABBER_COMMON_H) -> int:

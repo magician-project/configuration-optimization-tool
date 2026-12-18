@@ -80,6 +80,18 @@ The deploy action of the IIT grinding runtime. It can be started from any of its
 **Shared runtime parameter**:
 A startup parameter of the IIT grinding runtime that serves more than one of its modules (e.g. the control rate). It has one value for the whole runtime, edited in one place and shown wherever it applies.
 
+**Command-line flag**:
+One switch of a module's startup command, such as the Grabber's `--camera`. The Grabber is configured by command-line flags only; it has no ROS parameters. Always written in full, because a bare "flag" in COT is a warning on a module (see Action required).
+_Avoid_: flag (on its own), option, switch, parameter (ambiguous with ROS parameter)
+
+**Launch arguments**:
+The single line of command-line flags COT writes for the Grabber. The operator starts the Grabber with it; COT never starts or restarts the Grabber. COT only writes a flag the use case answered, so a flag it leaves out follows the node's own default.
+_Avoid_: params.yaml, ROS parameters, launch file
+
+**Intentionally not configurable**:
+An element of a module, such as a command-line flag or a hard-coded value, that COT deliberately never sets, with a recorded reason (interactive, needs privileges, an alias, ignored by the ROS node). Not the same as not yet covered, which has a follow-up ticket.
+_Avoid_: unsupported, missing, not implemented
+
 **Defect class**:
 The classification of a defect, used by both inspection and grinding. COT's canonical defect classes are Positive Dent and Negative Dent; a partner may also describe an other defect class. Each module that consumes defect classes maps them to its own interface labels (e.g. the DMP's POSITIVE/NEGATIVE); a defect class without a mapping in a module makes that module not deployable and is never silently dropped. While a module owner has not confirmed the interface, that module passes the canonical classes through with a "mapping not verified" note instead of a blocker. "No Defect" is a classifier outcome, not a defect class.
 _Avoid_: defect type (too generic), dents/dirt/surface damage (the old, too-generic questionnaire values)

@@ -38,6 +38,7 @@ GRABBER_FLAGS_NOT_COVERED = {
     "--help", "--I_know_what_I_am_doing",
     "--all", "--features",                                  # presets that switch several devices on
     "--arduino-ip", "--controller-ip", "--pico2", "--noarduino",   # light controller
+    "--ethernet",                                           # read by the ROS node itself, not by parse_arguments
     "--nocamera", "--view", "--viewer",
     "-o", "--output", "--nooutput",
     "--kb", "--nokb", "--speak", "--rt",
@@ -52,6 +53,11 @@ def test_the_grabber_flag_reader_finds_the_flags_cot_relies_on():
     flags = up.grabber_parser_flags()
 
     assert {"--camera", "--size", "--exposure", "--stream", "--forever", "--duration"} <= flags
+
+
+@needs_grabber
+def test_the_grabber_flag_reader_also_finds_flags_only_the_ros_node_reads():
+    assert "--ethernet" in up.grabber_parser_flags()
 
 
 def test_the_flag_reader_finds_short_hyphenated_and_numbered_flags_in_both_quote_styles():
