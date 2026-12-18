@@ -16,7 +16,7 @@ Usage (called by compute_runner.py as a subprocess):
 import json
 import os
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 
 from modules.grabber.generate_config import MAX_EXPOSURE_US, generate_launch_args
 
@@ -160,7 +160,7 @@ def main() -> None:
         "success": True,
         "outputs": outputs,
         "error": None,
-        "computed_at": datetime.utcnow().isoformat(),
+        "computed_at": datetime.now(timezone.utc).isoformat(),
         "notes": notes(answers),
         "artifacts": {
             "launch_args": args_path,
