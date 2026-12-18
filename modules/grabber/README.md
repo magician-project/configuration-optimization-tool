@@ -68,6 +68,10 @@ of the ROS 2 node; a flag is only written for a value the partner changed:
 | `q_grab_blacklevel` | `--blacklevel` | Black-level offset (node default 0.0) |
 | `q_grab_arduino_path` | `--arduino` | Arduino serial port (node default `/dev/serial/by-id/usb-FTDI_FT232R_USB_UART_A5069RR4-if00-port0`) |
 | `q_grab_lighting_mode` | `--rlight/--dlight/--tlight/--trigger` | LED ring control mode. The node reads `--dlight` and `--tlight` but does not use them: it starts the controller in round-robin mode |
+| `q_grab_controller_connection` | `--ethernet` | `"usb"` (node default, nothing written) or `"ethernet"`. Ethernet reaches the Pico 2 light controller at `192.168.137.64:23` with the firmware 2.2 start-up of the node. There is no "no controller" choice: COT does not write `--noarduino` |
+| `q_grab_controller_address` | `--controller-ip` | Only for Ethernet: `<ip>` or `<ip>:<port>`. Written instead of `--ethernet` (it also selects Ethernet and the Pico 2). An address `parse_arguments` would stop at, or anything but a host name or IPv4 address (letters, digits, dot, hyphen; no blanks or shell characters), makes the compute step fail rather than write a line that stops the node or is unsafe to paste into a shell |
+| `q_grab_exposure_locked` | `--exposure-locked` | Only for Ethernet: `"yes"` lets the controller step the lights once per exposure (firmware 1.33 or newer). The node sets the controller up for it only over Ethernet, so without Ethernet it is not written and a note says so. Written after the lighting flag |
+| `q_grab_skip_lights` | `--skip` | Lights 1 to 6 that stay off (a broken COB), written as `--skip 5,6`. Honoured on every lighting path and firmware, except that with `--exposure-locked` the controller's own schedule needs firmware 2.2. All six off is refused: the node exits |
 | `q_grab_teensy_path` | `--teensy` | Teensy serial port (node default `/dev/ttyACM0`) |
 | `q_grab_force_sensor_ip` | `--atiip` | ATI NetFT IP address (node default `192.168.137.201`) |
 | `q_grab_force_sensor_port` | `--atiport` | ATI NetFT UDP port (node default 49152) |
@@ -89,8 +93,12 @@ when upstream adds or drops a flag. In short:
   thread then writes every frame as a `.pnm`/`.png` file plus `camera.csv`. That is dataset recording, which is out of
   scope for COT (the use cases read the live streams and topics), and it costs disk bandwidth on the rig.
   `--nooutput` is what the node already does.
-- **Follow-up ticket:** the light controller over Ethernet and polarization (`--controller-ip`, `--pico2`, `--ethernet`,
-  `--exposure-locked`, `--polarization`, `--skip`, ...).
+- **Light controller and polarization:** `--arduino-ip` (alias of `--controller-ip`), `--pico2` (experimental USB
+  Pico 2; the Ethernet flags already select the Pico 2), `--polarization`, `--polstride` and `--poldwell` (the
+  ROS 2 node has no polarization policy: it exists in `multiModalGrabber.c` only, so in the node `--polarization`
+  would do no more than `--exposure-locked`), `--skipadvance` (only keeps firmware-owned light patterns, which the
+  node does not run) and `--maxrepeat` (firmware 2.2 over Ethernet only, and the firmware keeps its own thermal
+  limit). The questions above cover `--ethernet`, `--controller-ip`, `--exposure-locked` and `--skip`.
 
 ## Outputs (written to `result.json`)
 
@@ -105,17 +113,24 @@ Flat `str` / `int` / `float` / `bool` values, present only for an answer the use
 | `width`, `height`, `frame_rate`, `exposure`, `gain`, `black_level` | `int` / `float` | Camera settings; `exposure` is already limited to 750 |
 | `ati_ip`, `ati_port`, `arduino_path`, `teensy_path`, `camera_stream_name`, `tactile_stream_name` | `str` / `int` | Addresses, ports and stream names |
 | `lighting_mode` | `str` | `none`, `rlight`, `dlight`, `tlight` or `trigger` |
+| `controller_connection`, `controller_address` | `str` | `usb` or `ethernet`; the checked address, only for Ethernet |
+| `exposure_locked` | `bool` | Only for Ethernet: the controller steps the lights itself |
+| `skip_lights` | `str` | Lights switched off, e.g. `5,6` |
 | `run_forever`, `max_time_seconds` | `bool` / `int` | Run time |
 
 `result.json` also holds `notes`: how to start the Grabber, what is *Implemented, not Verified*, and every answer the
-node cannot apply (streaming off, exposure limited, `--dlight`/`--tlight` not used).
+node cannot apply (streaming off, exposure limited, `--dlight`/`--tlight` not used, exposure-locked stepping without
+Ethernet) and the firmware each light-controller answer needs (1.33 for exposure-locked, 2.2 for skipping with it).
+Which controller and firmware a partner rig has is not known yet (ticket 5818); COT does not check it.
 
 ## Artifact
 
-`launch_args.txt`: one line starting with `magician_grabber`, for example
+`launch_args.txt`: one line starting with `magician_grabber`. Free-text answers (ports, addresses, stream names) are
+written as one shell word each (`shlex.quote`), because the operator pastes the line into a shell; ordinary values stay
+unchanged. For example
 
 ```
-magician_grabber --camera --distance --stream --fps 25.0 --exposure 650 --rlight --forever
+magician_grabber --camera --distance --stream --fps 25.0 --exposure 650 --rlight --ethernet --skip 5 --forever
 ```
 
 ## Commands fired on deploy

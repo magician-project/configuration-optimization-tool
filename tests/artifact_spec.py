@@ -11,6 +11,8 @@ noticed.
 
 from __future__ import annotations
 
+import re
+import shlex
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Tuple
 
@@ -97,12 +99,13 @@ OUTPUTS_LIST_EXCEPTIONS = {"vision_classifier": {"selected_classes"}}
 
 _LAUNCH_BOOLEAN = {
     "--camera", "--distance", "--accelerometer", "--force", "--stream", "--forever",
-    "--rlight", "--dlight", "--tlight", "--trigger",
+    "--rlight", "--dlight", "--tlight", "--trigger", "--ethernet", "--exposure-locked",
 }
 _LAUNCH_VALUES = {
     "--size": (int, int), "--fps": (float,), "--exposure": (int,), "--gain": (float,),
     "--blacklevel": (float,), "--atiip": (str,), "--atiport": (int,), "--arduino": (str,),
     "--teensy": (str,), "--camerastream": (str,), "--tactilestream": (str,), "--duration": (int,),
+    "--controller-ip": (str,), "--skip": (str,),
 }
 _LIGHTING = ("--rlight", "--dlight", "--tlight", "--trigger")
 MAX_EXPOSURE_US = 750
@@ -112,11 +115,15 @@ def launch_args_problems(text: str) -> List[str]:
     """Check the one-line launch_args.txt against the structure in docs/COT_artifact_structure.md."""
     if not text.endswith("\n") or text.count("\n") != 1:
         return ["expected exactly one line, ending in a newline"]
-    tokens = text.split()
+    try:
+        tokens = shlex.split(text)
+    except ValueError as error:
+        return [f"not a valid shell line: {error}"]
     if not tokens or tokens[0] != "magician_grabber":
         return ["the line must start with magician_grabber"]
     found: List[str] = []
     flags: List[str] = []
+    values: dict = {}
     i = 1
     while i < len(tokens):
         flag = tokens[i]
@@ -131,6 +138,7 @@ def launch_args_problems(text: str) -> List[str]:
                     break
                 raw = tokens[i]
                 i += 1
+                values[flag] = raw
                 try:
                     number = kind(raw)
                 except ValueError:
@@ -144,6 +152,14 @@ def launch_args_problems(text: str) -> List[str]:
         found.append("more than one lighting flag")
     if "--forever" in flags and "--duration" in flags:
         found.append("--forever and --duration together")
+    if "--ethernet" in flags and "--controller-ip" in flags:
+        found.append("--ethernet and --controller-ip together")
+    if "--exposure-locked" in flags and not {"--ethernet", "--controller-ip"} & set(flags):
+        found.append("--exposure-locked without --ethernet or --controller-ip")
+    if "--skip" in values and not re.fullmatch(r"[1-6](,[1-6])*", values["--skip"]):
+        found.append(f"--skip: {values['--skip']!r} is not a comma-separated list of lights 1 to 6")
+    elif "--skip" in values and len(set(values["--skip"].split(","))) == 6:
+        found.append("--skip: all six lights are skipped")
     if len(flags) != len(set(flags)):
         found.append("a flag occurs more than once")
     return found

@@ -56,10 +56,13 @@ Currently the COT has placeholder implementations for both modules. This plan re
 | Teensy serial device | string | `/dev/ttyACM0` | `--teensy` | Written when answered |
 | Manual light trigger after each frame | bool | on | `--trigger` / `--notrigger` | Writes `--trigger` for lighting mode trigger; never `--notrigger`: the README documents `--trigger` as the default way the lights are stepped |
 | Lighting mode | enum | round-robin; the node keeps its own start command | `--rlight` / `--dlight` / `--tlight` | Written when answered. The node reads `--dlight` and `--tlight` but does not use them (noted in the result) |
+| Light controller connection | enum | USB serial | `--ethernet` / `--controller-ip <ip[:port]>` | Written for the answer Ethernet: `--ethernet` (192.168.137.64:23) or `--controller-ip` for another address, which is checked the way `parse_arguments` does. USB writes nothing. No "no controller" choice (no `--noarduino`) |
+| Controller steps the lights (exposure-locked) | bool | off (the host steps them) | `--exposure-locked` | Written for yes, over Ethernet only (the node sets the controller up for it only there); firmware 1.33 is noted |
+| Lights not to use | set of 1..6 | none | `--skip n[,n]` | Written when answered; all six is refused (the node exits) |
 | Shared memory stream names | string | `stream1`, `stream_tactile` | `--camerastream`, `--tactilestream` | Written when answered |
 | Run forever / stop after n seconds | bool / ulong | forever | `--forever` / `--duration <s>` | Written |
 
-All settings are read at startup; nothing can be changed on a running node (it has no parameters and no services). The flags COT does not write, with the reason for each, are listed in `docs/COT_integration_map.md` (Grabber); `--silent`, `--unixtime`, `--countdown`, `--compress` and `--ram` have no effect in the ROS 2 node, which has no file output. COT does not switch file output on either (`--output`): that is dataset recording, out of scope.
+All settings are read at startup; nothing can be changed on a running node (it has no parameters and no services). The flags COT does not write, with the reason for each, are listed in `docs/COT_integration_map.md` (Grabber); `--silent`, `--unixtime`, `--countdown`, `--compress` and `--ram` have no effect in the ROS 2 node, which has no file output. COT does not switch file output on either (`--output`): that is dataset recording, out of scope. Polarization (`--polarization`, `--polstride`, `--poldwell`) is not offered either: the ROS 2 node has no polarization policy, it exists in `multiModalGrabber.c` only.
 
 ### 2.2 Vision Classifier — training parameters
 

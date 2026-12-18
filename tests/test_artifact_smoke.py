@@ -9,6 +9,7 @@ That the *module* reads these files is not tested here (see the module review ti
 """
 
 import json
+import shlex
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -46,6 +47,8 @@ GRABBER_FULL_ANSWERS = {
     "q_grab_arduino_path": "/dev/ttyACM0", "q_grab_teensy_path": "/dev/ttyACM1",
     "q_grab_force_sensor_ip": "192.168.1.1", "q_grab_force_sensor_port": 49152,
     "q_grab_lighting_mode": "rlight", "q_grab_run_duration": 30,
+    "q_grab_controller_connection": "ethernet", "q_grab_controller_address": "192.168.137.65:23",
+    "q_grab_exposure_locked": "yes", "q_grab_skip_lights": ["5"],
 }
 
 SCENARIOS = [
@@ -53,6 +56,7 @@ SCENARIOS = [
     Scenario("grabber", "fully-configured", GRABBER_FULL_ANSWERS),
     Scenario("grabber", "exposure-above-limit", {"q_grab_exposure": 80000}),
     Scenario("grabber", "stream-off", {"q2_stream_shm": "no"}),
+    Scenario("grabber", "quoted-values", {"q_grab_teensy_path": "/dev/tty port", "q2_stream_shm_name": "my stream;id"}),
     Scenario("vision_classifier", "defaults", {}),
     Scenario("vision_classifier", "retrain", {"q_clf_dataset_dir": "/data/set", "q5_materials": ["steel"]}),
     Scenario("localiser", "static", {}),
@@ -207,7 +211,7 @@ def test_localiser_slider_keys_only_exist_in_dynamic_mode(run):
 
 
 def _grabber_flags(run: Run) -> list:
-    return _artifact(run, "launch_args").split()
+    return shlex.split(_artifact(run, "launch_args"))
 
 
 def test_grabber_runs_forever_or_for_a_duration_never_both(run):
@@ -254,7 +258,7 @@ def test_grabber_distance_follows_the_arduino_answers(run):
 
 
 def _grabber_line(answers: dict) -> list:
-    return generate_launch_args(grabber_run(answers)).split()
+    return shlex.split(generate_launch_args(grabber_run(answers)))
 
 
 # Each answer alone makes COT write --distance: it carries the distance sensors and the lighting controller.
@@ -297,6 +301,117 @@ def test_grabber_never_switches_off_the_arduino_or_the_manual_light_trigger(answ
 
 def test_grabber_writes_the_manual_light_trigger_for_the_trigger_lighting_mode():
     assert "--trigger" in _grabber_line({"q_grab_lighting_mode": "trigger"})
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [{}, {"q_grab_controller_connection": "usb"}, {"q_grab_controller_address": "10.0.0.5"}],
+    ids=["no-answer", "usb", "address-without-ethernet"],
+)
+def test_grabber_keeps_the_usb_controller_unless_ethernet_is_chosen(answers):
+    flags = _grabber_line(answers)
+
+    assert "--ethernet" not in flags and "--controller-ip" not in flags
+
+
+def test_grabber_writes_ethernet_for_the_default_controller_address():
+    flags = _grabber_line({"q_grab_controller_connection": "ethernet"})
+
+    assert "--ethernet" in flags and "--controller-ip" not in flags
+
+
+@pytest.mark.parametrize("address", ["10.0.0.5", " 10.0.0.5:2323 "], ids=["host", "host-and-port"])
+def test_grabber_writes_the_given_controller_address_instead_of_ethernet(address):
+    flags = _grabber_line({"q_grab_controller_connection": "ethernet", "q_grab_controller_address": address})
+
+    assert flags[flags.index("--controller-ip") + 1] == address.strip()
+    assert "--ethernet" not in flags
+
+
+@pytest.mark.parametrize(
+    "address",
+    ["10.0.0.5:", "10.0.0.5:0", "10.0.0.5:65536", "10.0.0.5:ab", ":23", "10 0.0.5",
+     "10.0.0.5;id;#", "10.0.0.5:23;id", "$(id)", "`id`", "10.0.0.5|id", "a" * 64],
+)
+def test_grabber_refuses_a_controller_address_the_node_would_stop_at(address):
+    with pytest.raises(ValueError, match="stop at start-up"):
+        grabber_run({"q_grab_controller_connection": "ethernet", "q_grab_controller_address": address})
+
+
+def test_grabber_writes_exposure_locked_only_over_ethernet_and_after_the_lighting_flag():
+    ethernet = {"q_grab_controller_connection": "ethernet", "q_grab_lighting_mode": "trigger"}
+
+    flags = _grabber_line({**ethernet, "q_grab_exposure_locked": "yes"})
+
+    assert flags.index("--exposure-locked") > flags.index("--trigger")
+    assert "--exposure-locked" not in _grabber_line({**ethernet, "q_grab_exposure_locked": "no"})
+    assert "--exposure-locked" not in _grabber_line({"q_grab_exposure_locked": "yes"})
+    assert "--exposure-locked" not in _grabber_line({"q_grab_controller_connection": "usb", "q_grab_exposure_locked": "yes"})
+
+
+def test_grabber_sets_exposure_locked_and_the_address_only_for_an_ethernet_controller():
+    answers = {"q_grab_exposure_locked": "yes", "q_grab_controller_address": "10.0.0.5"}
+
+    assert {"exposure_locked", "controller_address"} & set(grabber_run(answers)) == set()
+    assert {"exposure_locked", "controller_address"} <= set(
+        grabber_run({**answers, "q_grab_controller_connection": "ethernet"})
+    )
+
+
+def test_grabber_says_exposure_locked_cannot_be_applied_without_ethernet():
+    assert any("not written" in n for n in grabber_notes({"q_grab_exposure_locked": "yes"}))
+    assert not any("not written" in n for n in grabber_notes({"q_grab_exposure_locked": "no"}))
+
+
+def test_grabber_says_exposure_locked_needs_firmware_1_33_and_skipping_firmware_2_2():
+    answers = {"q_grab_controller_connection": "ethernet", "q_grab_exposure_locked": "yes"}
+
+    assert any("1.33" in n for n in grabber_notes(answers))
+    assert not any("2.2" in n for n in grabber_notes(answers))
+    assert any("2.2" in n for n in grabber_notes({**answers, "q_grab_skip_lights": ["5"]}))
+    assert not any("1.33" in n for n in grabber_notes({"q_grab_controller_connection": "ethernet"}))
+
+
+def test_grabber_writes_free_text_answers_as_single_shell_words():
+    nasty = "/dev/tty;id #$(id) `id` 'x'"
+    outputs = {"arduino_path": nasty, "teensy_path": nasty, "ati_ip": nasty, "run_forever": False,
+               "camera_stream_name": nasty, "tactile_stream_name": nasty}
+
+    words = shlex.split(generate_launch_args(outputs))
+
+    assert words == ["magician_grabber"] + [
+        w for flag in ("--atiip", "--arduino", "--teensy", "--camerastream", "--tactilestream") for w in (flag, nasty)
+    ]
+
+
+def test_grabber_writes_ordinary_free_text_answers_unquoted():
+    line = generate_launch_args({"arduino_path": "/dev/ttyACM0", "ati_ip": "192.168.1.1", "camera_stream_name": "cam1",
+                                 "run_forever": False})
+
+    assert line == "magician_grabber --atiip 192.168.1.1 --arduino /dev/ttyACM0 --camerastream cam1"
+
+
+def test_grabber_skips_the_ticked_lights_in_order_once():
+    flags = _grabber_line({"q_grab_skip_lights": ["6", "5", "5"]})
+
+    assert flags[flags.index("--skip") + 1] == "5,6"
+    assert "--skip" not in _grabber_line({"q_grab_skip_lights": []})
+
+
+def test_grabber_refuses_to_switch_all_six_lights_off():
+    with pytest.raises(ValueError, match="at least one"):
+        grabber_run({"q_grab_skip_lights": ["1", "2", "3", "4", "5", "6"]})
+
+
+def test_grabber_launch_args_with_quoted_values_pass_the_artifact_check(run):
+    if (run.scenario.module, run.scenario.name) != ("grabber", "quoted-values"):
+        pytest.skip("quoted-values scenario only")
+
+    flags = _grabber_flags(run)
+
+    assert flags[flags.index("--teensy") + 1] == "/dev/tty port"
+    assert flags[flags.index("--camerastream") + 1] == "my stream;id"
+    assert spec.launch_args_problems(_artifact(run, "launch_args")) == []
 
 
 def test_grabber_flags_come_only_from_answers(run):
@@ -391,6 +506,10 @@ def test_a_choice_of_integers_accepts_those_integers(value):
         ("magician_grabber --exposure 90000\n", "--exposure"),
         ("magician_grabber --fps fast\n", "--fps"),
         ("magician_grabber --size 640\n", "--size"),
+        ("magician_grabber --ethernet --controller-ip 10.0.0.5\n", "--ethernet and --controller-ip"),
+        ("magician_grabber --exposure-locked\n", "--exposure-locked without"),
+        ("magician_grabber --skip 5,x\n", "--skip"),
+        ("magician_grabber --skip 1,2,3,4,5,6\n", "all six"),
         ("grabber --camera\n", "start with"),
         ("magician_grabber --camera", "one line"),
     ],

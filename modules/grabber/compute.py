@@ -15,6 +15,7 @@ Usage (called by compute_runner.py as a subprocess):
 
 import json
 import os
+import re
 import sys
 from datetime import datetime, timezone
 
@@ -29,6 +30,29 @@ _NOT_VERIFIED_NOTE = (
     "Implemented, not Verified: the flags are taken from the Grabber source (parse_arguments) "
     "and have not been tried on a running node."
 )
+_LIGHTS_ON_CONTROLLER = 6  # LIGHTS_ON_CONTROLLER in common.h
+
+
+def _controller_address(text) -> str:
+    """Check "host" or "host:port" the way parse_arguments does: the node exits on a bad port."""
+    address = str(text).strip()
+    host, port = address.rsplit(":", 1) if ":" in address else (address, None)
+    valid_port = port is None or (re.fullmatch(r"[0-9]{1,5}", port) and 0 < int(port) <= 65535)
+    # A host name or IPv4 address only: the address ends up in a line the operator pastes into a shell.
+    if not re.fullmatch(r"[A-Za-z0-9.-]{1,63}", host) or not valid_port:
+        raise ValueError(
+            f"Lighting controller address {address!r} is not <ip> or <ip>:<port> (port 1 to 65535); "
+            "the Grabber would stop at start-up."
+        )
+    return address
+
+
+def _skipped_lights(ticked) -> list:
+    """The lights 1..6 the use case switched off. The node exits when all of them are skipped."""
+    lights = sorted({int(n) for n in (ticked or []) if str(n).isdigit() and 1 <= int(n) <= _LIGHTS_ON_CONTROLLER})
+    if len(lights) == _LIGHTS_ON_CONTROLLER:
+        raise ValueError("All six lights are switched off; the Grabber would stop at start-up. Leave at least one on.")
+    return lights
 
 
 def run(answers: dict) -> dict:
@@ -95,6 +119,21 @@ def run(answers: dict) -> dict:
     # ── Lighting ─────────────────────────────────────────────────────────────
     outputs["lighting_mode"] = lighting
 
+    # The light controller. Over USB (the node default) no flag is written.
+    connection = answers.get("q_grab_controller_connection")
+    if connection:
+        outputs["controller_connection"] = str(connection)
+    ethernet = connection == "ethernet"
+    if ethernet and answers.get("q_grab_controller_address"):
+        outputs["controller_address"] = _controller_address(answers["q_grab_controller_address"])
+    # The node only sets the controller up for exposure-locked stepping over Ethernet.
+    if ethernet and answers.get("q_grab_exposure_locked"):
+        outputs["exposure_locked"] = answers["q_grab_exposure_locked"] == "yes"
+
+    skipped = _skipped_lights(answers.get("q_grab_skip_lights"))
+    if skipped:
+        outputs["skip_lights"] = ",".join(str(light) for light in skipped)
+
     # ── Run time ─────────────────────────────────────────────────────────────
     run_duration = answers.get("q_grab_run_duration") or 0
     if run_duration and int(run_duration) > 0:
@@ -126,6 +165,30 @@ def notes(answers: dict) -> list:
             "controller in round-robin mode whatever the flag says (ros_magician_grabber.cpp keeps its "
             "own start command)."
         )
+    ethernet = answers.get("q_grab_controller_connection") == "ethernet"
+    if ethernet:
+        address = (answers.get("q_grab_controller_address") or "").strip() or "192.168.137.64:23 (the node default)"
+        found.append(
+            f"The light controller is reached over Ethernet at {address}. This is the Pico 2 board: the node "
+            "waits for its firmware version at start-up and stops if the controller does not answer."
+        )
+        if answers.get("q_grab_arduino_path"):
+            found.append("The Arduino serial port is not used for the light controller over Ethernet.")
+    if answers.get("q_grab_exposure_locked") == "yes" and not ethernet:
+        found.append(
+            "'Controller steps the lights itself' is not written: the node only sets the controller up "
+            "for it over Ethernet, and without that setup the lights would not be stepped at all."
+        )
+    if ethernet and answers.get("q_grab_exposure_locked") == "yes":
+        found.append(
+            "The controller steps the lights itself: this needs controller firmware 1.33 or newer. On older "
+            "firmware the node does not set the controller up for it, and parse_arguments has already switched "
+            "the per-frame stepping off, so the lights are not stepped at all."
+        )
+        if answers.get("q_grab_skip_lights"):
+            found.append(
+                "Skipped lights are applied to the controller's own schedule only with firmware 2.2 or newer."
+            )
     return found
 
 
@@ -145,7 +208,11 @@ def main() -> None:
     answers = {**answers, **use_case.get("module_answers", {}).get("grabber", {})}
 
     print(f"[grabber] Computing configuration for use case: {use_case.get('name', '?')}")
-    outputs = run(answers)
+    try:
+        outputs = run(answers)
+    except ValueError as error:
+        print(f"[grabber] {error}", file=sys.stderr)
+        sys.exit(1)
 
     os.makedirs(output_dir, exist_ok=True)
 
