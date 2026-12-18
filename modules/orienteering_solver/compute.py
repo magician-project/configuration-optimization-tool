@@ -13,7 +13,7 @@ Usage (called by compute_runner.py as a subprocess):
 import json
 import os
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 
 # COT defect classes are passed through unchanged; whether the solver expects
 # these values (and how it handles "other") is not yet agreed with its owner.
@@ -129,7 +129,7 @@ def main() -> None:
         "success": True,
         "outputs": outputs,
         "error": None,
-        "computed_at": datetime.utcnow().isoformat(),
+        "computed_at": datetime.now(timezone.utc).isoformat(),
         "deploy_blockers": blockers,
         "notes": notes(answers),
     }

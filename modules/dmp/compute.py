@@ -14,7 +14,7 @@ import json
 import math
 import os
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 
 from app.engine.collection import active_items, collection_options
 from app.engine.grinding_cycle import BASELINE_PRIMITIVE_DURATION_S
@@ -138,7 +138,7 @@ def main() -> None:
         "success": True,
         "outputs": outputs,
         "error": None,
-        "computed_at": datetime.utcnow().isoformat(),
+        "computed_at": datetime.now(timezone.utc).isoformat(),
         "deploy_blockers": blockers,
         "notes": notes(answers),
     }

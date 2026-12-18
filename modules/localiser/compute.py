@@ -17,7 +17,7 @@ Usage (called by compute_runner.py as a subprocess):
 import json
 import os
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 
 from modules.localiser.generate_config import write_config
 
@@ -111,7 +111,7 @@ def main() -> None:
         "success": True,
         "outputs": outputs,
         "error": None,
-        "computed_at": datetime.utcnow().isoformat(),
+        "computed_at": datetime.now(timezone.utc).isoformat(),
         "artifacts": {
             "params_yaml": config_path,
         },

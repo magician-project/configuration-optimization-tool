@@ -12,7 +12,7 @@ Usage (called by compute_runner.py as a subprocess):
 import json
 import os
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 
 from app.engine.module_config import control_rate_blockers, drop_invalid_control_rate, number_values
 from app.engine.schema import CARTESIAN_CONTROLLER_CONFIG
@@ -74,7 +74,7 @@ def main() -> None:
         "success": True,
         "outputs": outputs,
         "error": None,
-        "computed_at": datetime.utcnow().isoformat(),
+        "computed_at": datetime.now(timezone.utc).isoformat(),
         "deploy_blockers": deploy_blockers(answers),
         "notes": notes(answers),
     }

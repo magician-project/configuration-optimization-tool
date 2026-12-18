@@ -54,7 +54,7 @@ Currently the COT has placeholder implementations for both modules. This plan re
 | ATI NetFT IP / port | string / int | 192.168.137.201 / 49152 | `--atiip`, `--atiport` | Written when answered |
 | Arduino serial device | string | `/dev/serial/by-id/usb-FTDI_FT232R_USB_UART_A5069RR4-if00-port0` | `--arduino` | Written when answered |
 | Teensy serial device | string | `/dev/ttyACM0` | `--teensy` | Written when answered |
-| Manual light trigger after each frame | bool | on | `--trigger` / `--notrigger` | `--trigger` for lighting mode trigger, otherwise `--notrigger` when the Arduino is used |
+| Manual light trigger after each frame | bool | on | `--trigger` / `--notrigger` | Writes `--trigger` for lighting mode trigger; never `--notrigger`: the README documents `--trigger` as the default way the lights are stepped |
 | Lighting mode | enum | round-robin; the node keeps its own start command | `--rlight` / `--dlight` / `--tlight` | Written when answered. The node reads `--dlight` and `--tlight` but does not use them (noted in the result) |
 | Shared memory stream names | string | `stream1`, `stream_tactile` | `--camerastream`, `--tactilestream` | Written when answered |
 | Run forever / stop after n seconds | bool / ulong | forever | `--forever` / `--duration <s>` | Written |
@@ -191,7 +191,7 @@ For each use case, the following files are written to `data/use_cases/<id>/compu
 The Grabber reads command-line flags only, so there is no parameter file. Example for a use case with distance sensors and a 25 Hz camera:
 
 ```
-magician_grabber --camera --distance --stream --fps 25.0 --exposure 650 --rlight --notrigger --forever
+magician_grabber --camera --distance --stream --fps 25.0 --exposure 650 --rlight --forever
 ```
 
 ### 4.2 Vision Classifier outputs (`compute_outputs/vision_classifier/`)
@@ -329,8 +329,8 @@ answers → outputs (flat dict), a value only for an answer the use case gave
     exposure      = min(q_grab_exposure, 750)      (the node's cap; a note says when it applied)
     gain, black_level, ati_ip, ati_port, arduino_path, teensy_path, lighting_mode,
     camera_stream_name, tactile_stream_name, run_forever / max_time_seconds   = the answers
-    → write launch_args.txt (--notrigger when the Arduino is used and the lighting mode is not
-      "trigger"; never --noarduino)
+    → write launch_args.txt (never --noarduino or --notrigger: COT does not switch off what the node
+      starts with)
 ```
 
 ### 7.2 Vision Classifier compute logic

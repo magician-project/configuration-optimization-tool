@@ -23,10 +23,10 @@ Start the node with the flags in the file:
 ros2 run rclcpp_magician_grabber magician_grabber <flags in launch_args.txt>
 ```
 
-A flag is written only for an answer the use case gave; a flag left out keeps the node's own default. Where the node starts with
-a feature on, a flag turns it off: `--notrigger` (no manual light trigger, written when the Arduino is used and the
-lighting mode is not the trigger). COT never switches the Arduino off (`--noarduino`): the rig always has the light
-controller, and the vision classifier reads the distance topics of its distance sensors.
+A flag is written only for an answer the use case gave; a flag left out keeps the node's own default. COT never
+switches off what the node starts with: not the Arduino (`--noarduino`: the rig always has the light controller, and the
+vision classifier reads the distance topics of its distance sensors) and not the manual light trigger (`--notrigger`:
+the Grabber README documents `--trigger` as the default way the lights are stepped).
 
 ## File overview
 
@@ -80,7 +80,8 @@ The full list, with the reason per flag, is in `docs/COT_integration_map.md` (Gr
 when upstream adds or drops a flag. In short:
 
 - **Intentionally not configurable:** interactive, privileged or development flags (`--help`, `--view`, `--kb`,
-  `--speak`, `--rt`, `--all`, `--simulate`, ...), the exposure override `--I_know_what_I_am_doing`, the alias `--time`, and
+  `--speak`, `--rt`, `--all`, `--simulate`, ...), the exposure override `--I_know_what_I_am_doing`, the alias `--time`,
+  the flags that switch off what the node starts with (`--noarduino`, `--notrigger`), and
   `--silent`, `--unixtime`, `--countdown`, `--compress` and `--ram`, which have no effect in the ROS 2 node because
   it has no file output.
 - **Follow-up ticket:** the light controller over Ethernet and polarization (`--controller-ip`, `--pico2`, `--ethernet`,
@@ -109,7 +110,7 @@ node cannot apply (streaming off, exposure limited, `--dlight`/`--tlight` not us
 `launch_args.txt`: one line starting with `magician_grabber`, for example
 
 ```
-magician_grabber --camera --distance --stream --fps 25.0 --exposure 650 --rlight --notrigger --forever
+magician_grabber --camera --distance --stream --fps 25.0 --exposure 650 --rlight --forever
 ```
 
 ## Commands fired on deploy
@@ -124,7 +125,6 @@ set anything on a running node and never starts or restarts it. Restart the node
 | The node is configured by command-line flags only; it declares no parameters and creates no services | **Code** (`parse_arguments`, `ros_magician_grabber.cpp`) |
 | Defaults, the 750 µs exposure limit, the flags the node ignores | **Code** |
 | The flags work as described when the node is started with them | Implemented, not **Verified** (ROADMAP Q2-E) |
-| `--notrigger` combined with `--rlight`, `--dlight` or `--tlight` | Unknown: the source does not show it |
 
 ## How to contribute
 
