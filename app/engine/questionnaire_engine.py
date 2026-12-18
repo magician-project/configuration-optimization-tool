@@ -129,8 +129,8 @@ def compute_impacts(answers: QuestionnaireAnswers, module_answers: dict = None) 
             affects="Input",
             what_changes=(
                 f"Capture resolution set to {w}×{h} px. "
-                "Update --size flag and params.yaml width/height accordingly. "
-                "Higher resolutions increase storage and processing load."
+                "COT writes --size in the launch arguments. "
+                "Higher resolutions increase processing load."
             ),
             action_type="reconfigure",
             reason="Q2: Camera resolution specified",
@@ -139,27 +139,16 @@ def compute_impacts(answers: QuestionnaireAnswers, module_answers: dict = None) 
 
     if answers.q2_camera_framerate:
         fps = float(answers.q2_camera_framerate)
-        ram_note = " RAM-backed storage (--ram) is required at this frame rate." if fps > 10 else ""
         result["grabber"]["impacts"].append(_impact(
             characteristic="Camera frame rate",
             affects="Input",
             what_changes=(
-                f"Target frame rate: {fps} Hz.{ram_note} "
-                "Update --fps flag and params.yaml frame_rate."
+                f"Target frame rate: {fps} Hz. "
+                "COT writes --fps in the launch arguments."
             ),
             action_type="reconfigure",
             reason="Q2: Camera frame rate specified",
         ))
-        if fps > 10:
-            result["grabber"]["flags"].append(_flag(
-                id="flag_framerate_ram",
-                type="warning",
-                message=(
-                    f"Frame rate {fps} Hz > 10 Hz requires RAM-backed storage. "
-                    "Ensure --ram flag is set in launch args."
-                ),
-                module_id="grabber",
-            ))
         total_characteristics += 1
 
     if answers.q2_stream_shm == "yes":
@@ -169,11 +158,23 @@ def compute_impacts(answers: QuestionnaireAnswers, module_answers: dict = None) 
             affects="Output",
             what_changes=(
                 f"Camera frames will be published to POSIX shared memory stream '{stream_name}' "
-                "(--stream flag). File output is disabled when streaming. "
-                "Required for the live vision classifier."
+                "(--stream flag). Required for the live vision classifier."
             ),
             action_type="reconfigure",
             reason="Q2: Shared memory streaming enabled",
+        ))
+        total_characteristics += 1
+
+    if answers.q2_stream_shm == "no":
+        result["grabber"]["impacts"].append(_impact(
+            characteristic="No shared memory streaming",
+            affects="Output",
+            what_changes=(
+                "The Grabber node always streams camera frames to shared memory and has no "
+                "setting to stop it, so this answer cannot be applied."
+            ),
+            action_type="review",
+            reason="Q2: Shared memory streaming switched off",
         ))
         total_characteristics += 1
 
@@ -193,8 +194,8 @@ def compute_impacts(answers: QuestionnaireAnswers, module_answers: dict = None) 
             what_changes=(
                 f"Arduino distance sensor thread enabled. "
                 f"Lighting mode: {lighting_label}. "
-                f"Serial port: {grab.get('q_grab_arduino_path') or '/dev/ttyUSB0'}. "
-                "Update --arduino and --distance flags in launch args."
+                f"Serial port: {grab.get('q_grab_arduino_path') or 'the Grabber default'}. "
+                "COT writes --distance (and --arduino when a port is given) in the launch arguments."
             ),
             action_type="reconfigure",
             reason="Q3: Distance sensors selected",
@@ -210,7 +211,7 @@ def compute_impacts(answers: QuestionnaireAnswers, module_answers: dict = None) 
                 what_changes=(
                     f"ATI NetFT configured at {grab['q_grab_force_sensor_ip']}:"
                     f"{grab.get('q_grab_force_sensor_port') or 49152}. "
-                    "Update ati_ip and ati_port in params.yaml."
+                    "COT writes --atiip and --atiport in the launch arguments."
                 ),
                 action_type="reconfigure",
                 reason="Q3: Force sensor IP configured",

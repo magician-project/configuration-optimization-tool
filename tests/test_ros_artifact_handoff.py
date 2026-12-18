@@ -12,12 +12,9 @@ from modules.motion_planning.ros_interface import get_commands as motion_plannin
     [
         (
             "grabber",
-            {"params_yaml": "grabber/params.yaml", "launch_args": "grabber/launch_args.txt"},
+            {"launch_args": "grabber/launch_args.txt"},
             grabber_commands,
-            {
-                "params_yaml_path": "grabber/params.yaml",
-                "launch_args_path": "grabber/launch_args.txt",
-            },
+            {"launch_args_path": "grabber/launch_args.txt"},
         ),
         (
             "vision_classifier",

@@ -14,7 +14,6 @@ import upstream as up
 from app.models.use_case import ROS2Command
 from modules.grabber.compute import run as grabber_run
 from modules.grabber.generate_config import MAX_EXPOSURE_US, generate_launch_args
-from modules.grabber.ros_interface import _NODE as grabber_node_name
 from modules.grabber.ros_interface import get_commands as grabber_commands
 from modules.vision_classifier.generate_config import generate_live_config
 from modules.vision_classifier.ros_interface import _NODE as vision_node_name
@@ -31,20 +30,27 @@ needs_vision_node = pytest.mark.skipif(
     not up.VISION_NODE.is_file(), reason="magician_vision_classifier is not checked out next to COT"
 )
 
-# Flags of parse_arguments that COT never writes. Each one still needs a decision in ticket 6147: add a
-# question for it, or list it as intentionally not configurable. This is a snapshot: when upstream gains
-# or drops a flag, the test below names it.
-GRABBER_FLAGS_NOT_COVERED = {
-    "--help", "--I_know_what_I_am_doing",
+# The 56 flags of the Grabber that read command-line flags (parse_arguments, plus --ethernet in the ROS
+# node) are either written by COT, intentionally not configurable, or waiting for a follow-up ticket.
+# This is a snapshot: when upstream gains or drops a flag, the test below names it.
+# Decisions: docs/COT_integration_map.md, Grabber.
+GRABBER_FLAGS_INTENTIONALLY_NOT_CONFIGURABLE = {
+    "--help", "--I_know_what_I_am_doing",                   # the second lifts the exposure guard
     "--all", "--features",                                  # presets that switch several devices on
-    "--arduino-ip", "--controller-ip", "--pico2", "--noarduino",   # light controller
-    "--ethernet",                                           # read by the ROS node itself, not by parse_arguments
-    "--nocamera", "--view", "--viewer",
-    "-o", "--output", "--nooutput",
-    "--kb", "--nokb", "--speak", "--rt",
-    "--notrigger", "--exposure-locked", "--polarization", "--polstride", "--poldwell",
-    "--skip", "--skipadvance", "--maxrepeat",
+    "--view", "--viewer", "--kb", "--nokb", "--speak", "--rt",   # interactive or privileged
+    "--simulate",                                           # development without hardware
     "--time",                                               # alias of --duration, which COT writes
+    "--nocamera",                                           # the questionnaire has no answer without a camera
+    "--silent", "--unixtime", "--countdown",                # the ROS node ignores them
+    "--compress", "--ram",                                  # only act on file output, which the ROS node has not
+}
+GRABBER_FLAGS_FOR_FOLLOW_UP = {
+    # light controller and polarization
+    "--controller-ip", "--arduino-ip", "--pico2", "--exposure-locked", "--polarization",
+    "--polstride", "--poldwell", "--skip", "--skipadvance", "--maxrepeat",
+    "--ethernet",                                           # read by the ROS node itself, not by parse_arguments
+    # output location
+    "-o", "--output", "--nooutput",
 }
 
 
@@ -83,31 +89,34 @@ def test_the_launch_args_of_a_full_configuration_only_use_flags_of_parse_argumen
 
 
 @needs_grabber
-def test_the_upstream_flags_cot_does_not_cover_are_all_known():
+def test_every_upstream_flag_is_written_by_cot_or_has_a_recorded_decision():
     not_covered = up.grabber_parser_flags() - up.cot_grabber_flags()
 
-    assert not_covered == GRABBER_FLAGS_NOT_COVERED
+    assert not_covered == GRABBER_FLAGS_INTENTIONALLY_NOT_CONFIGURABLE | GRABBER_FLAGS_FOR_FOLLOW_UP
+
+
+def test_no_grabber_flag_is_both_intentionally_not_configurable_and_waiting_for_a_follow_up():
+    assert GRABBER_FLAGS_INTENTIONALLY_NOT_CONFIGURABLE & GRABBER_FLAGS_FOR_FOLLOW_UP == set()
+
+
+def test_cot_writes_none_of_the_flags_it_lists_as_not_configurable_or_for_follow_up():
+    decided = GRABBER_FLAGS_INTENTIONALLY_NOT_CONFIGURABLE | GRABBER_FLAGS_FOR_FOLLOW_UP
+
+    assert up.cot_grabber_flags() & decided == set()
 
 
 @needs_grabber
-@pytest.mark.xfail(
-    strict=True,
-    reason="6147: COT limits exposure to 50000 us; the node caps it at 750 us without --I_know_what_I_am_doing",
-)
-def test_cot_does_not_write_an_exposure_the_node_would_cap():
-    assert MAX_EXPOSURE_US <= up.grabber_exposure_cap_us()
+def test_cot_limits_exposure_to_what_the_node_allows():
+    assert MAX_EXPOSURE_US == up.grabber_exposure_cap_us()
 
 
 @needs_grabber
-@pytest.mark.xfail(
-    strict=True,
-    reason="6147: the node declares no ROS parameters, so params.yaml and the param commands do nothing",
-)
-def test_every_ros_parameter_the_grabber_result_sets_is_declared_by_the_node():
-    commands = grabber_commands({"artifacts": {}, **grabber_run(GRABBER_FULL_ANSWERS)})
-    declared = up.declared_ros_parameters(up.GRABBER_COMMON_H.parent)
+def test_the_grabber_result_sets_no_ros_parameter_and_calls_no_service():
+    # The node declares no ROS parameters and creates no services; the only command is the note with the artifact.
+    commands = grabber_commands({"artifacts": {"launch_args": "out/launch_args.txt"}, **grabber_run(GRABBER_FULL_ANSWERS)})
 
-    assert _unsupported_parameters([c for c in commands if c.type == "param"], grabber_node_name, declared) == set()
+    assert up.declared_ros_parameters(up.GRABBER_COMMON_H.parent) == set()
+    assert [(c.type, c.param_name) for c in commands] == [("note", "launch_args_path")]
 
 
 # ── Vision Classifier ────────────────────────────────────────────────────────

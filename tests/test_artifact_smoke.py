@@ -37,19 +37,19 @@ class Scenario:
 GRABBER_FULL_ANSWERS = {
     "q1_robot_arms": "multiple", "q1_num_arms": 2, "q2_camera_type": "standard",
     "q2_camera_resolution": {"width": 1280, "height": 720}, "q2_camera_framerate": 25,
-    "q_grab_exposure": 20000, "q_grab_gain": 1.5, "q_grab_blacklevel": 0,
+    "q_grab_exposure": 700, "q_grab_gain": 1.5, "q_grab_blacklevel": 0,
     "q2_stream_shm": "yes", "q2_stream_shm_name": "cam1",
     "q3_additional_sensors": ["tactile", "distance"],
     "q_grab_arduino_path": "/dev/ttyACM0", "q_grab_teensy_path": "/dev/ttyACM1",
     "q_grab_force_sensor_ip": "192.168.1.1", "q_grab_force_sensor_port": 49152,
-    "q_grab_lighting_mode": "rlight", "q_grab_run_duration": 30, "q_grab_countdown": 3,
-    "q_grab_compress": "yes", "q_grab_silent": "yes", "q_grab_unixtime": "yes",
+    "q_grab_lighting_mode": "rlight", "q_grab_run_duration": 30,
 }
 
 SCENARIOS = [
     Scenario("grabber", "defaults", {}),
     Scenario("grabber", "fully-configured", GRABBER_FULL_ANSWERS),
     Scenario("grabber", "exposure-above-limit", {"q_grab_exposure": 80000}),
+    Scenario("grabber", "stream-off", {"q2_stream_shm": "no"}),
     Scenario("vision_classifier", "defaults", {}),
     Scenario("vision_classifier", "retrain", {"q_clf_dataset_dir": "/data/set", "q5_materials": ["steel"]}),
     Scenario("localiser", "static", {}),
@@ -72,7 +72,6 @@ SCENARIOS = [
 # artifact key -> (file name, kind, structure)
 ARTIFACTS = {
     "grabber": {
-        "params_yaml": ("params.yaml", "yaml", spec.GRABBER_PARAMS),
         "launch_args": ("launch_args.txt", "text", None),
     },
     "vision_classifier": {
@@ -204,27 +203,77 @@ def test_localiser_slider_keys_only_exist_in_dynamic_mode(run):
     assert spec.LOCALISER_DYNAMIC_KEYS & set(params) == expected
 
 
+def _grabber_flags(run: Run) -> list:
+    return _artifact(run, "launch_args").split()
+
+
 def test_grabber_runs_forever_or_for_a_duration_never_both(run):
     if run.scenario.module != "grabber":
         pytest.skip("grabber only")
 
-    params = _params(run, "magician_grabber")
-    flags = _artifact(run, "launch_args").split()
+    flags = _grabber_flags(run)
 
-    if params["run_forever"]:
-        assert "--forever" in flags and "--duration" not in flags and "max_time_seconds" not in params
+    if "--forever" in flags:
+        assert "--duration" not in flags
     else:
-        assert "--duration" in flags and "--forever" not in flags and params["max_time_seconds"] == 30
+        assert run.scenario.name == "fully-configured"
+        assert flags[flags.index("--duration") + 1] == "30"
 
 
-def test_grabber_exposure_is_limited_in_both_artifacts(run):
+def test_grabber_exposure_is_limited_to_what_the_node_allows(run):
     if (run.scenario.module, run.scenario.name) != ("grabber", "exposure-above-limit"):
         pytest.skip("exposure limit scenario only")
 
-    flags = _artifact(run, "launch_args").split()
+    flags = _grabber_flags(run)
 
-    assert _params(run, "magician_grabber")["exposure"] == spec.MAX_EXPOSURE_US
     assert flags[flags.index("--exposure") + 1] == str(spec.MAX_EXPOSURE_US)
+    assert run.result["outputs"]["exposure"] == spec.MAX_EXPOSURE_US
+    assert any("limited to 750 us" in note for note in run.result["notes"])
+    assert "--I_know_what_I_am_doing" not in flags
+
+
+def test_grabber_writes_only_the_launch_arguments_and_no_parameter_file(run):
+    if run.scenario.module != "grabber":
+        pytest.skip("grabber only")
+
+    assert set(run.result["artifacts"]) == {"launch_args"}
+    assert not (run.out_dir / "params.yaml").exists()
+    assert {"multi_arm_mode", "num_arms", "camera_type", "extra_lighting"} & set(run.result["outputs"]) == set()
+
+
+def test_grabber_switches_off_what_the_node_starts_with_when_the_use_case_does_not_use_it(run):
+    if run.scenario.module != "grabber":
+        pytest.skip("grabber only")
+
+    flags = _grabber_flags(run)
+    uses_arduino = run.scenario.name == "fully-configured"
+
+    assert ("--noarduino" in flags) is (not uses_arduino)
+    assert ("--notrigger" in flags) is uses_arduino  # lighting mode rlight, not the manual trigger
+    assert "--distance" in flags if uses_arduino else "--distance" not in flags
+
+
+def test_grabber_flags_come_only_from_answers(run):
+    if (run.scenario.module, run.scenario.name) != ("grabber", "defaults"):
+        pytest.skip("defaults scenario only")
+
+    assert " ".join(_grabber_flags(run)) == "magician_grabber --camera --noarduino --forever"
+
+
+def test_grabber_says_streaming_cannot_be_switched_off(run):
+    if (run.scenario.module, run.scenario.name) != ("grabber", "stream-off"):
+        pytest.skip("stream-off scenario only")
+
+    assert "--stream" not in _grabber_flags(run)
+    assert any("always streams" in note for note in run.result["notes"])
+
+
+def test_grabber_always_notes_how_to_start_it_and_what_is_not_verified(run):
+    if run.scenario.module != "grabber":
+        pytest.skip("grabber only")
+
+    assert any("launch_args.txt" in note for note in run.result["notes"])
+    assert any(note.startswith("Implemented, not Verified") for note in run.result["notes"])
 
 
 # ── Shared runtime params.yaml (written by Deploy, not by a compute step) ─────
@@ -286,6 +335,8 @@ def test_a_choice_of_integers_accepts_those_integers(value):
         ("magician_grabber --camera --bogus\n", "--bogus"),
         ("magician_grabber --forever --duration 5\n", "--forever and --duration"),
         ("magician_grabber --rlight --dlight\n", "lighting"),
+        ("magician_grabber --noarduino --distance\n", "--noarduino"),
+        ("magician_grabber --notrigger --trigger\n", "--notrigger"),
         ("magician_grabber --exposure 90000\n", "--exposure"),
         ("magician_grabber --fps fast\n", "--fps"),
         ("magician_grabber --size 640\n", "--size"),
