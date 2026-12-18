@@ -12,6 +12,7 @@ noticed.
 from __future__ import annotations
 
 import re
+import shlex
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Tuple
 
@@ -114,7 +115,10 @@ def launch_args_problems(text: str) -> List[str]:
     """Check the one-line launch_args.txt against the structure in docs/COT_artifact_structure.md."""
     if not text.endswith("\n") or text.count("\n") != 1:
         return ["expected exactly one line, ending in a newline"]
-    tokens = text.split()
+    try:
+        tokens = shlex.split(text)
+    except ValueError as error:
+        return [f"not a valid shell line: {error}"]
     if not tokens or tokens[0] != "magician_grabber":
         return ["the line must start with magician_grabber"]
     found: List[str] = []

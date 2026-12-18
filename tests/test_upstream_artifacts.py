@@ -8,6 +8,8 @@ A known difference is an expected failure that names the ticket that deals with 
 the difference is fixed the test fails, so the marker is removed instead of left behind.
 """
 
+import shlex
+
 import pytest
 
 import upstream as up
@@ -83,7 +85,7 @@ def test_every_flag_the_launch_args_generator_can_write_exists_in_parse_argument
 def test_the_launch_args_of_a_full_configuration_only_use_flags_of_parse_arguments():
     line = generate_launch_args(grabber_run(GRABBER_FULL_ANSWERS))
 
-    used = {token for token in line.split() if token.startswith("-")}
+    used = {token for token in shlex.split(line) if token.startswith("-")}
 
     assert used and used <= up.grabber_parser_flags()
 

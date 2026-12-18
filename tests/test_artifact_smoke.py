@@ -9,6 +9,7 @@ That the *module* reads these files is not tested here (see the module review ti
 """
 
 import json
+import shlex
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -55,6 +56,7 @@ SCENARIOS = [
     Scenario("grabber", "fully-configured", GRABBER_FULL_ANSWERS),
     Scenario("grabber", "exposure-above-limit", {"q_grab_exposure": 80000}),
     Scenario("grabber", "stream-off", {"q2_stream_shm": "no"}),
+    Scenario("grabber", "quoted-values", {"q_grab_teensy_path": "/dev/tty port", "q2_stream_shm_name": "my stream;id"}),
     Scenario("vision_classifier", "defaults", {}),
     Scenario("vision_classifier", "retrain", {"q_clf_dataset_dir": "/data/set", "q5_materials": ["steel"]}),
     Scenario("localiser", "static", {}),
@@ -209,7 +211,7 @@ def test_localiser_slider_keys_only_exist_in_dynamic_mode(run):
 
 
 def _grabber_flags(run: Run) -> list:
-    return _artifact(run, "launch_args").split()
+    return shlex.split(_artifact(run, "launch_args"))
 
 
 def test_grabber_runs_forever_or_for_a_duration_never_both(run):
@@ -256,7 +258,7 @@ def test_grabber_distance_follows_the_arduino_answers(run):
 
 
 def _grabber_line(answers: dict) -> list:
-    return generate_launch_args(grabber_run(answers)).split()
+    return shlex.split(generate_launch_args(grabber_run(answers)))
 
 
 # Each answer alone makes COT write --distance: it carries the distance sensors and the lighting controller.
@@ -371,8 +373,6 @@ def test_grabber_says_exposure_locked_needs_firmware_1_33_and_skipping_firmware_
 
 
 def test_grabber_writes_free_text_answers_as_single_shell_words():
-    import shlex
-
     nasty = "/dev/tty;id #$(id) `id` 'x'"
     outputs = {"arduino_path": nasty, "teensy_path": nasty, "ati_ip": nasty, "run_forever": False,
                "camera_stream_name": nasty, "tactile_stream_name": nasty}
@@ -401,6 +401,17 @@ def test_grabber_skips_the_ticked_lights_in_order_once():
 def test_grabber_refuses_to_switch_all_six_lights_off():
     with pytest.raises(ValueError, match="at least one"):
         grabber_run({"q_grab_skip_lights": ["1", "2", "3", "4", "5", "6"]})
+
+
+def test_grabber_launch_args_with_quoted_values_pass_the_artifact_check(run):
+    if (run.scenario.module, run.scenario.name) != ("grabber", "quoted-values"):
+        pytest.skip("quoted-values scenario only")
+
+    flags = _grabber_flags(run)
+
+    assert flags[flags.index("--teensy") + 1] == "/dev/tty port"
+    assert flags[flags.index("--camerastream") + 1] == "my stream;id"
+    assert spec.launch_args_problems(_artifact(run, "launch_args")) == []
 
 
 def test_grabber_flags_come_only_from_answers(run):
