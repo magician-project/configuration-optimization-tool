@@ -244,23 +244,22 @@ def test_grabber_writes_only_the_launch_arguments_and_no_parameter_file(run):
     assert {"multi_arm_mode", "num_arms", "camera_type", "extra_lighting"} & set(run.result["outputs"]) == set()
 
 
-def test_grabber_switches_off_what_the_node_starts_with_when_the_use_case_does_not_use_it(run):
+def test_grabber_turns_the_manual_trigger_off_only_when_the_arduino_is_used(run):
     if run.scenario.module != "grabber":
         pytest.skip("grabber only")
 
     flags = _grabber_flags(run)
     uses_arduino = run.scenario.name == "fully-configured"
 
-    assert ("--noarduino" in flags) is (not uses_arduino)
     assert ("--notrigger" in flags) is uses_arduino  # lighting mode rlight, not the manual trigger
-    assert "--distance" in flags if uses_arduino else "--distance" not in flags
+    assert ("--distance" in flags) is uses_arduino
 
 
 def _grabber_line(answers: dict) -> list:
     return generate_launch_args(grabber_run(answers)).split()
 
 
-# Each answer alone must keep the Arduino on: it carries the distance sensors and the lighting controller.
+# Each answer alone makes COT write --distance: it carries the distance sensors and the lighting controller.
 @pytest.mark.parametrize(
     "answers",
     [
@@ -271,15 +270,22 @@ def _grabber_line(answers: dict) -> list:
     ],
     ids=["distance-sensor", "tactile-sensor", "lighting-mode", "arduino-port"],
 )
-def test_grabber_keeps_the_arduino_on_for_each_answer_that_needs_it(answers):
+def test_grabber_writes_distance_for_each_answer_that_needs_the_arduino(answers):
+    assert "--distance" in _grabber_line(answers)
+
+
+# The vision classifier reads the distance topics of the Arduino (laser fusion is on by default), so an
+# unanswered question must not switch it off.
+@pytest.mark.parametrize(
+    "answers",
+    [{}, {"q3_additional_sensors": ["vision"]}, {"q_grab_lighting_mode": "none"}],
+    ids=["no-answers", "vision-sensor-only", "no-lighting-mode"],
+)
+def test_grabber_never_switches_the_arduino_off(answers):
     flags = _grabber_line(answers)
 
-    assert "--distance" in flags
     assert "--noarduino" not in flags
-
-
-def test_grabber_switches_the_arduino_off_when_no_answer_needs_it():
-    assert "--noarduino" in _grabber_line({"q3_additional_sensors": ["vision"], "q_grab_lighting_mode": "none"})
+    assert "--distance" not in flags
 
 
 def test_grabber_keeps_the_manual_light_trigger_only_for_the_trigger_lighting_mode():
@@ -287,7 +293,6 @@ def test_grabber_keeps_the_manual_light_trigger_only_for_the_trigger_lighting_mo
 
     assert "--trigger" in flags
     assert "--notrigger" not in flags
-    assert "--noarduino" not in flags
 
 
 @pytest.mark.parametrize(
@@ -306,7 +311,7 @@ def test_grabber_flags_come_only_from_answers(run):
     if (run.scenario.module, run.scenario.name) != ("grabber", "defaults"):
         pytest.skip("defaults scenario only")
 
-    assert " ".join(_grabber_flags(run)) == "magician_grabber --camera --noarduino --forever"
+    assert " ".join(_grabber_flags(run)) == "magician_grabber --camera --forever"
 
 
 def test_grabber_says_streaming_cannot_be_switched_off(run):
@@ -391,7 +396,6 @@ def test_a_choice_of_integers_accepts_those_integers(value):
         ("magician_grabber --camera --bogus\n", "--bogus"),
         ("magician_grabber --forever --duration 5\n", "--forever and --duration"),
         ("magician_grabber --rlight --dlight\n", "lighting"),
-        ("magician_grabber --noarduino --distance\n", "--noarduino"),
         ("magician_grabber --notrigger --trigger\n", "--notrigger"),
         ("magician_grabber --exposure 90000\n", "--exposure"),
         ("magician_grabber --fps fast\n", "--fps"),

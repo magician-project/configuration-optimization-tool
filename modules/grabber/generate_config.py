@@ -7,7 +7,7 @@ start the Grabber: the launch arguments, a single line of command-line flags (la
 The Grabber reads command-line flags only (parse_arguments in magician_grabber/src/common.h); it
 declares no ROS parameters and reads no parameter file. A flag is written only for an answer the
 use case gave. A flag left out follows the node's own default, except where the node starts with a
-feature on and a flag turns it off (--noarduino, --notrigger).
+feature on and a flag turns it off (--notrigger). COT never switches the Arduino off (--noarduino).
 """
 
 # The node caps --exposure here unless --I_know_what_I_am_doing is given, which COT never writes
@@ -72,11 +72,10 @@ def generate_launch_args(outputs: dict) -> str:
     if lighting_flag:
         parts.append(lighting_flag)
 
-    # The node starts with the Arduino and the manual light trigger on; only a flag turns them off.
-    # Both come after every flag that switches the Arduino on, so they win.
-    if not outputs.get("use_arduino"):
-        parts.append("--noarduino")
-    elif lighting_flag != "--trigger":
+    # The node starts with the manual light trigger on; only a flag turns it off. The Arduino is never
+    # switched off (--noarduino): the rig always has the controller, and the vision classifier reads
+    # the distance topics of its distance sensors.
+    if outputs.get("use_arduino") and lighting_flag != "--trigger":
         parts.append("--notrigger")
 
     if outputs.get("run_forever", True):

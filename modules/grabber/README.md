@@ -24,8 +24,9 @@ ros2 run rclcpp_magician_grabber magician_grabber <flags in launch_args.txt>
 ```
 
 A flag is written only for an answer the use case gave; a flag left out keeps the node's own default. Where the node starts with
-a feature on, a flag turns it off: `--noarduino` (no Arduino needed) and `--notrigger` (no manual light
-trigger).
+a feature on, a flag turns it off: `--notrigger` (no manual light trigger, written when the Arduino is used and the
+lighting mode is not the trigger). COT never switches the Arduino off (`--noarduino`): the rig always has the light
+controller, and the vision classifier reads the distance topics of its distance sensors.
 
 ## File overview
 

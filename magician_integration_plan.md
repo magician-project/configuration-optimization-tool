@@ -42,7 +42,7 @@ Currently the COT has placeholder implementations for both modules. This plan re
 | Setting | Type | Node default | Command-line flag | COT |
 |---|---|---|---|---|
 | Camera thread | bool | on | `--camera` | Writes `--camera` |
-| Arduino (distance sensors + lighting controller) | bool | on | `--distance`, `--arduino <path>` / `--noarduino` | Writes `--distance` when the Arduino is used, `--noarduino` when not |
+| Arduino (distance sensors + lighting controller) | bool | on | `--distance`, `--arduino <path>` / `--noarduino` | Writes `--distance` when the Arduino is used; never `--noarduino`: the rig always has the controller and the vision classifier reads its distance topics |
 | Teensy (accelerometer) | bool | off | `--accelerometer`, `--teensy <path>` | Writes it for tactile sensing |
 | ATI NetFT force/torque | bool | off | `--force` | Writes it for tactile sensing |
 | Stream frames to POSIX shared memory | bool | on, cannot be switched off | `--stream` | Writes it for the answer yes; the answer no is noted as not applicable |
@@ -329,8 +329,8 @@ answers → outputs (flat dict), a value only for an answer the use case gave
     exposure      = min(q_grab_exposure, 750)      (the node's cap; a note says when it applied)
     gain, black_level, ati_ip, ati_port, arduino_path, teensy_path, lighting_mode,
     camera_stream_name, tactile_stream_name, run_forever / max_time_seconds   = the answers
-    → write launch_args.txt (--noarduino when the Arduino is not used, --notrigger when it is
-      used and the lighting mode is not "trigger")
+    → write launch_args.txt (--notrigger when the Arduino is used and the lighting mode is not
+      "trigger"; never --noarduino)
 ```
 
 ### 7.2 Vision Classifier compute logic
