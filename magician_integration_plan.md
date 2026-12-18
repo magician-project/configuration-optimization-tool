@@ -59,7 +59,7 @@ Currently the COT has placeholder implementations for both modules. This plan re
 | Shared memory stream names | string | `stream1`, `stream_tactile` | `--camerastream`, `--tactilestream` | Written when answered |
 | Run forever / stop after n seconds | bool / ulong | forever | `--forever` / `--duration <s>` | Written |
 
-All settings are read at startup; nothing can be changed on a running node (it has no parameters and no services). The flags COT does not write, with the reason for each, are listed in `docs/COT_integration_map.md` (Grabber); `--silent`, `--unixtime`, `--countdown`, `--compress` and `--ram` have no effect in the ROS 2 node, which has no file output.
+All settings are read at startup; nothing can be changed on a running node (it has no parameters and no services). The flags COT does not write, with the reason for each, are listed in `docs/COT_integration_map.md` (Grabber); `--silent`, `--unixtime`, `--countdown`, `--compress` and `--ram` have no effect in the ROS 2 node, which has no file output. COT does not switch file output on either (`--output`): that is dataset recording, out of scope.
 
 ### 2.2 Vision Classifier — training parameters
 

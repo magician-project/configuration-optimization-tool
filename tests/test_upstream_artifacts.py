@@ -45,14 +45,13 @@ GRABBER_FLAGS_INTENTIONALLY_NOT_CONFIGURABLE = {
     "--notrigger",                                          # the README documents --trigger as the default way the lights are stepped
     "--silent", "--unixtime", "--countdown",                # the ROS node ignores them
     "--compress", "--ram",                                  # only act on file output, which the ROS node has not
+    "-o", "--output", "--nooutput",                         # file output is dataset recording, not a setting of the running node; --nooutput is its default
 }
 GRABBER_FLAGS_FOR_FOLLOW_UP = {
     # light controller and polarization
     "--controller-ip", "--arduino-ip", "--pico2", "--exposure-locked", "--polarization",
     "--polstride", "--poldwell", "--skip", "--skipadvance", "--maxrepeat",
     "--ethernet",                                           # read by the ROS node itself, not by parse_arguments
-    # output location
-    "-o", "--output", "--nooutput",
 }
 
 

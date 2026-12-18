@@ -84,8 +84,13 @@ when upstream adds or drops a flag. In short:
   the flags that switch off what the node starts with (`--noarduino`, `--notrigger`), and
   `--silent`, `--unixtime`, `--countdown`, `--compress` and `--ram`, which have no effect in the ROS 2 node because
   it has no file output.
+- **Output location (`-o`, `--output`, `--nooutput`):** intentionally not configurable. The ROS 2 node starts without
+  file output (`noOutputDirectory`, "ROS has no file output"). `--output <path>` does switch it on again: the camera
+  thread then writes every frame as a `.pnm`/`.png` file plus `camera.csv`. That is dataset recording, which is out of
+  scope for COT (the use cases read the live streams and topics), and it costs disk bandwidth on the rig.
+  `--nooutput` is what the node already does.
 - **Follow-up ticket:** the light controller over Ethernet and polarization (`--controller-ip`, `--pico2`, `--ethernet`,
-  `--exposure-locked`, `--polarization`, `--skip`, ...) and the output location (`--output`, `--nooutput`).
+  `--exposure-locked`, `--polarization`, `--skip`, ...).
 
 ## Outputs (written to `result.json`)
 
