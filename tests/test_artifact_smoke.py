@@ -268,6 +268,15 @@ def test_grabber_says_streaming_cannot_be_switched_off(run):
     assert any("always streams" in note for note in run.result["notes"])
 
 
+def test_grabber_says_the_ros_node_ignores_the_distance_and_pattern_light_flags():
+    from modules.grabber.compute import notes
+
+    ignored = [mode for mode in ("rlight", "dlight", "tlight", "trigger", "none")
+               if any("does not use them" in note for note in notes({"q_grab_lighting_mode": mode}))]
+
+    assert ignored == ["dlight", "tlight"]
+
+
 def test_grabber_always_notes_how_to_start_it_and_what_is_not_verified(run):
     if run.scenario.module != "grabber":
         pytest.skip("grabber only")

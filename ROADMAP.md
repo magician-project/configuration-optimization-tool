@@ -108,7 +108,7 @@ Q4  Apr – Jun 2027   Production-ready — pip package, contributor guide, hard
 - **Done when:** Every module's `generate_config.py` matches the current upstream parameter schema
 
 ### Q2-E — ROS 2 Execution Readiness
-- Validate that the generated `params.yaml` files are accepted by `ros2 run --params-file` without errors for grabber and localiser
+- Validate that the generated `params.yaml` file is accepted by `ros2 run --params-file` without errors for the localiser, and that the Grabber starts with the flags in its `launch_args.txt` (the Grabber has no parameter file; it reads command-line flags only)
 - Validate that `ros2 service call` commands emitted by each `ros_interface.py` use the correct service names and message types against the actual running nodes
 - Document the manual verification steps (node name, topic, expected response) in each module's `README.md`
 - Update the Constraints & Principles table: ROS adapter moves from "Implemented, not yet Verified" to "Verified" (see [[CONTEXT]] for the maturity ladder)

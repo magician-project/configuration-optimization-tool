@@ -121,6 +121,12 @@ def notes(answers: dict) -> list:
             f"Exposure {int(exposure)} us is limited to {MAX_EXPOSURE_US} us: the node does not "
             "allow more without --I_know_what_I_am_doing, which COT never writes."
         )
+    if answers.get("q_grab_lighting_mode") in ("dlight", "tlight"):
+        found.append(
+            "The ROS 2 node reads --dlight and --tlight but does not use them: it starts the light "
+            "controller in round-robin mode whatever the flag says (ros_magician_grabber.cpp keeps its "
+            "own start command). Check this with the Grabber owner."
+        )
     return found
 
 

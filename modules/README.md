@@ -63,6 +63,10 @@ modules/<module_id>/
    names and the passing mechanism ("Open questions for IIT" in
    [`COT_DMP.md`](../docs/specs/COT_DMP.md)).
 
+   Exception: the Grabber reads command-line flags only (no ROS parameters, no services), so its
+   `ros_interface.py` returns one note with the path of `launch_args.txt` and no `ros2 param set` or
+   `service` command. The operator starts the node with those flags.
+
 ## Contract for `compute.py`
 
 The `run(answers)` function (or `run(answers, output_dir)` for ML modules) must:
