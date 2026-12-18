@@ -75,6 +75,20 @@ def generate_launch_args(outputs: dict) -> str:
     if lighting_flag:
         parts.append(lighting_flag)
 
+    # The light controller over Ethernet. --controller-ip implies --ethernet's address and board, so
+    # only one of the two is written. --exposure-locked comes after the lighting flags because the
+    # node clears the manual trigger for it.
+    if outputs.get("controller_connection") == "ethernet":
+        if outputs.get("controller_address"):
+            parts += ["--controller-ip", str(outputs["controller_address"])]
+        else:
+            parts.append("--ethernet")
+        if outputs.get("exposure_locked"):
+            parts.append("--exposure-locked")
+
+    if outputs.get("skip_lights"):
+        parts += ["--skip", str(outputs["skip_lights"])]
+
     if outputs.get("run_forever", True):
         parts.append("--forever")
     elif outputs.get("max_time_seconds"):

@@ -46,6 +46,8 @@ GRABBER_FULL_ANSWERS = {
     "q_grab_arduino_path": "/dev/ttyACM0", "q_grab_teensy_path": "/dev/ttyACM1",
     "q_grab_force_sensor_ip": "192.168.1.1", "q_grab_force_sensor_port": 49152,
     "q_grab_lighting_mode": "rlight", "q_grab_run_duration": 30,
+    "q_grab_controller_connection": "ethernet", "q_grab_controller_address": "192.168.137.65:23",
+    "q_grab_exposure_locked": "yes", "q_grab_skip_lights": ["5"],
 }
 
 SCENARIOS = [
@@ -299,6 +301,83 @@ def test_grabber_writes_the_manual_light_trigger_for_the_trigger_lighting_mode()
     assert "--trigger" in _grabber_line({"q_grab_lighting_mode": "trigger"})
 
 
+@pytest.mark.parametrize(
+    "answers",
+    [{}, {"q_grab_controller_connection": "usb"}, {"q_grab_controller_address": "10.0.0.5"}],
+    ids=["no-answer", "usb", "address-without-ethernet"],
+)
+def test_grabber_keeps_the_usb_controller_unless_ethernet_is_chosen(answers):
+    flags = _grabber_line(answers)
+
+    assert "--ethernet" not in flags and "--controller-ip" not in flags
+
+
+def test_grabber_writes_ethernet_for_the_default_controller_address():
+    flags = _grabber_line({"q_grab_controller_connection": "ethernet"})
+
+    assert "--ethernet" in flags and "--controller-ip" not in flags
+
+
+@pytest.mark.parametrize("address", ["10.0.0.5", " 10.0.0.5:2323 "], ids=["host", "host-and-port"])
+def test_grabber_writes_the_given_controller_address_instead_of_ethernet(address):
+    flags = _grabber_line({"q_grab_controller_connection": "ethernet", "q_grab_controller_address": address})
+
+    assert flags[flags.index("--controller-ip") + 1] == address.strip()
+    assert "--ethernet" not in flags
+
+
+@pytest.mark.parametrize("address", ["10.0.0.5:", "10.0.0.5:0", "10.0.0.5:65536", "10.0.0.5:ab", ":23", "10 0.0.5"])
+def test_grabber_refuses_a_controller_address_the_node_would_stop_at(address):
+    with pytest.raises(ValueError, match="stop at start-up"):
+        grabber_run({"q_grab_controller_connection": "ethernet", "q_grab_controller_address": address})
+
+
+def test_grabber_writes_exposure_locked_only_over_ethernet_and_after_the_lighting_flag():
+    ethernet = {"q_grab_controller_connection": "ethernet", "q_grab_lighting_mode": "trigger"}
+
+    flags = _grabber_line({**ethernet, "q_grab_exposure_locked": "yes"})
+
+    assert flags.index("--exposure-locked") > flags.index("--trigger")
+    assert "--exposure-locked" not in _grabber_line({**ethernet, "q_grab_exposure_locked": "no"})
+    assert "--exposure-locked" not in _grabber_line({"q_grab_exposure_locked": "yes"})
+    assert "--exposure-locked" not in _grabber_line({"q_grab_controller_connection": "usb", "q_grab_exposure_locked": "yes"})
+
+
+def test_grabber_sets_exposure_locked_and_the_address_only_for_an_ethernet_controller():
+    answers = {"q_grab_exposure_locked": "yes", "q_grab_controller_address": "10.0.0.5"}
+
+    assert {"exposure_locked", "controller_address"} & set(grabber_run(answers)) == set()
+    assert {"exposure_locked", "controller_address"} <= set(
+        grabber_run({**answers, "q_grab_controller_connection": "ethernet"})
+    )
+
+
+def test_grabber_says_exposure_locked_cannot_be_applied_without_ethernet():
+    assert any("not written" in n for n in grabber_notes({"q_grab_exposure_locked": "yes"}))
+    assert not any("not written" in n for n in grabber_notes({"q_grab_exposure_locked": "no"}))
+
+
+def test_grabber_says_exposure_locked_needs_firmware_1_33_and_skipping_firmware_2_2():
+    answers = {"q_grab_controller_connection": "ethernet", "q_grab_exposure_locked": "yes"}
+
+    assert any("1.33" in n for n in grabber_notes(answers))
+    assert not any("2.2" in n for n in grabber_notes(answers))
+    assert any("2.2" in n for n in grabber_notes({**answers, "q_grab_skip_lights": ["5"]}))
+    assert not any("1.33" in n for n in grabber_notes({"q_grab_controller_connection": "ethernet"}))
+
+
+def test_grabber_skips_the_ticked_lights_in_order_once():
+    flags = _grabber_line({"q_grab_skip_lights": ["6", "5", "5"]})
+
+    assert flags[flags.index("--skip") + 1] == "5,6"
+    assert "--skip" not in _grabber_line({"q_grab_skip_lights": []})
+
+
+def test_grabber_refuses_to_switch_all_six_lights_off():
+    with pytest.raises(ValueError, match="at least one"):
+        grabber_run({"q_grab_skip_lights": ["1", "2", "3", "4", "5", "6"]})
+
+
 def test_grabber_flags_come_only_from_answers(run):
     if (run.scenario.module, run.scenario.name) != ("grabber", "defaults"):
         pytest.skip("defaults scenario only")
@@ -391,6 +470,10 @@ def test_a_choice_of_integers_accepts_those_integers(value):
         ("magician_grabber --exposure 90000\n", "--exposure"),
         ("magician_grabber --fps fast\n", "--fps"),
         ("magician_grabber --size 640\n", "--size"),
+        ("magician_grabber --ethernet --controller-ip 10.0.0.5\n", "--ethernet and --controller-ip"),
+        ("magician_grabber --exposure-locked\n", "--exposure-locked without"),
+        ("magician_grabber --skip 5,x\n", "--skip"),
+        ("magician_grabber --skip 1,2,3,4,5,6\n", "all six"),
         ("grabber --camera\n", "start with"),
         ("magician_grabber --camera", "one line"),
     ],

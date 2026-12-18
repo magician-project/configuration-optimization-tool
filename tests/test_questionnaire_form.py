@@ -150,6 +150,34 @@ def test_sensor_section_visible_when_pipeline_unanswered(qapp):
     assert not _sensor_section(form).isHidden()
 
 
+def _controller_questions(form):
+    return [w for w in form._conditional_widgets
+            if w.property("question_condition")["field"] == "q_grab_controller_connection"]
+
+
+def test_grabber_network_questions_show_only_for_a_controller_over_ethernet(qapp):
+    from app.engine.schema import GRABBER_CONFIG
+
+    form = QuestionnaireForm(questions=GRABBER_CONFIG)
+
+    form.load_answers({"q_grab_controller_connection": "usb"})
+    assert len(_controller_questions(form)) == 2
+    assert all(w.isHidden() for w in _controller_questions(form))
+
+    form.load_answers({"q_grab_controller_connection": "ethernet"})
+    assert not any(w.isHidden() for w in _controller_questions(form))
+
+
+def test_grabber_lights_not_to_use_round_trip_as_a_list(qapp):
+    from app.engine.schema import GRABBER_CONFIG
+
+    form = QuestionnaireForm(questions=GRABBER_CONFIG)
+
+    form.load_answers({"q_grab_skip_lights": ["5", "6"]})
+
+    assert form.get_answers()["q_grab_skip_lights"] == ["5", "6"]
+
+
 _PRIMITIVES = {
     "id": "primitives",
     "type": "collection",

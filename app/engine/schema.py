@@ -846,6 +846,50 @@ GRABBER_CONFIG = [
             {"value": "trigger", "label": "Manual trigger after each frame"},
         ],
     },
+    {
+        "id": "q_grab_controller_connection",
+        "title": "Lighting controller connection",
+        "tooltip": "How the computer reaches the lighting controller: over a USB cable (what the Grabber assumes "
+                   "unless told otherwise) or over the network. Network needs the newer controller board.",
+        "help_link": _GRABBER_DOCS,
+        "type": "select",
+        "options": [
+            {"value": "usb",      "label": "USB cable (Grabber default)"},
+            {"value": "ethernet", "label": "Network (Ethernet)"},
+        ],
+    },
+    {
+        "id": "q_grab_controller_address",
+        "title": "Lighting controller network address",
+        "tooltip": "Network (IP) address of the lighting controller, optionally followed by a colon and a port. "
+                   "Leave empty for the Grabber default: 192.168.137.64, port 23.",
+        "help_link": _GRABBER_DOCS,
+        "type": "text",
+        "placeholder": "192.168.137.64",
+        "condition": {"field": "q_grab_controller_connection", "value": "ethernet"},
+    },
+    {
+        "id": "q_grab_exposure_locked",
+        "title": "Controller steps the lights itself",
+        "tooltip": "Let the lighting controller switch to the next light for every camera exposure, instead of "
+                   "the computer doing it after each frame. Needs controller firmware 1.33 or newer.",
+        "help_link": _GRABBER_DOCS,
+        "type": "select",
+        "options": [
+            {"value": "yes", "label": "Yes, the controller steps the lights"},
+            {"value": "no",  "label": "No, the computer steps the lights (Grabber default)"},
+        ],
+        "condition": {"field": "q_grab_controller_connection", "value": "ethernet"},
+    },
+    {
+        "id": "q_grab_skip_lights",
+        "title": "Lights not to use",
+        "tooltip": "Tick the lights of the ring that must stay off, for example because one is broken. "
+                   "At least one light has to stay on.",
+        "help_link": _GRABBER_DOCS,
+        "type": "checkbox",
+        "options": [{"value": str(n), "label": f"Light {n}"} for n in range(1, 7)],
+    },
     # ─ Teensy (accelerometer) ─────────────────────────────────────────────────────────
     {
         "id": "q_grab_teensy_path",

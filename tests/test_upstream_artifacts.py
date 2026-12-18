@@ -31,7 +31,7 @@ needs_vision_node = pytest.mark.skipif(
 )
 
 # The 56 flags of the Grabber that read command-line flags (parse_arguments, plus --ethernet in the ROS
-# node) are either written by COT, intentionally not configurable, or waiting for a follow-up ticket.
+# node) are either written by COT or intentionally not configurable.
 # This is a snapshot: when upstream gains or drops a flag, the test below names it.
 # Decisions: docs/COT_integration_map.md, Grabber.
 GRABBER_FLAGS_INTENTIONALLY_NOT_CONFIGURABLE = {
@@ -46,12 +46,11 @@ GRABBER_FLAGS_INTENTIONALLY_NOT_CONFIGURABLE = {
     "--silent", "--unixtime", "--countdown",                # the ROS node ignores them
     "--compress", "--ram",                                  # only act on file output, which the ROS node has not
     "-o", "--output", "--nooutput",                         # file output is dataset recording, not a setting of the running node; --nooutput is its default
-}
-GRABBER_FLAGS_FOR_FOLLOW_UP = {
-    # light controller and polarization
-    "--controller-ip", "--arduino-ip", "--pico2", "--exposure-locked", "--polarization",
-    "--polstride", "--poldwell", "--skip", "--skipadvance", "--maxrepeat",
-    "--ethernet",                                           # read by the ROS node itself, not by parse_arguments
+    "--arduino-ip",                                         # alias of --controller-ip, which COT writes
+    "--pico2",                                              # experimental USB Pico 2; --ethernet and --controller-ip already select the Pico 2
+    "--polarization", "--polstride", "--poldwell",          # the ROS node has no polarization policy (multiModalGrabber.c only)
+    "--skipadvance",                                        # only keeps firmware-owned patterns, which the ROS node does not run
+    "--maxrepeat",                                          # firmware >= 2.2 over Ethernet only; the firmware keeps its own thermal limit
 }
 
 
@@ -93,17 +92,11 @@ def test_the_launch_args_of_a_full_configuration_only_use_flags_of_parse_argumen
 def test_every_upstream_flag_is_written_by_cot_or_has_a_recorded_decision():
     not_covered = up.grabber_parser_flags() - up.cot_grabber_flags()
 
-    assert not_covered == GRABBER_FLAGS_INTENTIONALLY_NOT_CONFIGURABLE | GRABBER_FLAGS_FOR_FOLLOW_UP
+    assert not_covered == GRABBER_FLAGS_INTENTIONALLY_NOT_CONFIGURABLE
 
 
-def test_no_grabber_flag_is_both_intentionally_not_configurable_and_waiting_for_a_follow_up():
-    assert GRABBER_FLAGS_INTENTIONALLY_NOT_CONFIGURABLE & GRABBER_FLAGS_FOR_FOLLOW_UP == set()
-
-
-def test_cot_writes_none_of_the_flags_it_lists_as_not_configurable_or_for_follow_up():
-    decided = GRABBER_FLAGS_INTENTIONALLY_NOT_CONFIGURABLE | GRABBER_FLAGS_FOR_FOLLOW_UP
-
-    assert up.cot_grabber_flags() & decided == set()
+def test_cot_writes_none_of_the_flags_it_lists_as_not_configurable():
+    assert up.cot_grabber_flags() & GRABBER_FLAGS_INTENTIONALLY_NOT_CONFIGURABLE == set()
 
 
 @needs_grabber
