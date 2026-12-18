@@ -22,6 +22,9 @@ import artifact_spec as spec
 from app.engine.result_freshness import answers_fingerprint
 from app.engine.runtime_deploy import ARTIFACT_FILENAME, RUNTIME_MODULES, RUNTIME_NODE, deploy_runtime
 from app.models.use_case import ComputeResult
+from modules.grabber.compute import notes as grabber_notes
+from modules.grabber.compute import run as grabber_run
+from modules.grabber.generate_config import generate_launch_args
 from test_runtime_deploy import _use_case as runtime_use_case
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -253,6 +256,52 @@ def test_grabber_switches_off_what_the_node_starts_with_when_the_use_case_does_n
     assert "--distance" in flags if uses_arduino else "--distance" not in flags
 
 
+def _grabber_line(answers: dict) -> list:
+    return generate_launch_args(grabber_run(answers)).split()
+
+
+# Each answer alone must keep the Arduino on: it carries the distance sensors and the lighting controller.
+@pytest.mark.parametrize(
+    "answers",
+    [
+        {"q3_additional_sensors": ["distance"]},
+        {"q3_additional_sensors": ["tactile"]},
+        {"q_grab_lighting_mode": "rlight"},
+        {"q_grab_arduino_path": "/dev/ttyACM0"},
+    ],
+    ids=["distance-sensor", "tactile-sensor", "lighting-mode", "arduino-port"],
+)
+def test_grabber_keeps_the_arduino_on_for_each_answer_that_needs_it(answers):
+    flags = _grabber_line(answers)
+
+    assert "--distance" in flags
+    assert "--noarduino" not in flags
+
+
+def test_grabber_switches_the_arduino_off_when_no_answer_needs_it():
+    assert "--noarduino" in _grabber_line({"q3_additional_sensors": ["vision"], "q_grab_lighting_mode": "none"})
+
+
+def test_grabber_keeps_the_manual_light_trigger_only_for_the_trigger_lighting_mode():
+    flags = _grabber_line({"q_grab_lighting_mode": "trigger"})
+
+    assert "--trigger" in flags
+    assert "--notrigger" not in flags
+    assert "--noarduino" not in flags
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [{"q_grab_lighting_mode": "rlight"}, {"q_grab_lighting_mode": "dlight"}, {"q3_additional_sensors": ["distance"]}],
+    ids=["round-robin", "distance-based", "sensor-without-lighting-mode"],
+)
+def test_grabber_turns_the_manual_light_trigger_off_when_the_arduino_is_used_without_the_trigger_mode(answers):
+    flags = _grabber_line(answers)
+
+    assert "--notrigger" in flags
+    assert "--trigger" not in flags
+
+
 def test_grabber_flags_come_only_from_answers(run):
     if (run.scenario.module, run.scenario.name) != ("grabber", "defaults"):
         pytest.skip("defaults scenario only")
@@ -269,10 +318,8 @@ def test_grabber_says_streaming_cannot_be_switched_off(run):
 
 
 def test_grabber_says_the_ros_node_ignores_the_distance_and_pattern_light_flags():
-    from modules.grabber.compute import notes
-
     ignored = [mode for mode in ("rlight", "dlight", "tlight", "trigger", "none")
-               if any("does not use them" in note for note in notes({"q_grab_lighting_mode": mode}))]
+               if any("does not use them" in note for note in grabber_notes({"q_grab_lighting_mode": mode}))]
 
     assert ignored == ["dlight", "tlight"]
 
